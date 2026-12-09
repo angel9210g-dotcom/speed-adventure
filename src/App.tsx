@@ -8,7 +8,7 @@ const LEVELS = [
   { id: 2, icon: '🔄', name: '單位換算', subtitle: '跨越單位轉換橋', color: 'green' },
   { id: 3, icon: '🚲', name: '基礎速率', subtitle: '選對公式再出發', color: 'orange' },
   { id: 4, icon: '🛣️', name: '平均速率', subtitle: '看懂每一段旅程', color: 'purple' },
-  { id: 5, icon: '🧭', name: '生活應用', subtitle: '解開六種旅行任務', color: 'green' },
+  { id: 5, icon: '🧭', name: '生活應用', subtitle: '同方向、反方向與相遇', color: 'green' },
   { id: 6, icon: '🏆', name: '終極挑戰', subtitle: '3 題綜合大挑戰', color: 'orange' },
 ]
 
