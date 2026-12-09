@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { evaluateAnswer, makeApplication, makeAverage, makeBasic, makeConversion, makeUltimateQuestion, nearlyEqual, rankForScore, verifyQuestion } from '../src/math'
+
+describe('數學出題引擎', () => {
+  it('大量隨機題都產生有限且非負的答案', () => {
+    for (let i = 0; i < 1000; i++) {
+      const questions = [makeConversion(), makeBasic(), makeAverage(), makeApplication(), makeUltimateQuestion(i)]
+      questions.forEach(q => expect(verifyQuestion(q)).toBe(true))
+    }
+  })
+
+  it('平均速率由總距離除以含休息的總時間', () => {
+    let found = false
+    for (let i = 0; i < 100; i++) {
+      const q = makeAverage()
+      if (q.average?.segments.some(s => s.rest)) {
+        const distance = q.average.segments.reduce((sum, s) => sum + (s.rest ? 0 : s.speed * s.time), 0)
+        const time = q.average.segments.reduce((sum, s) => sum + s.time, 0)
+        expect(nearlyEqual(Number(q.answer), distance / time)).toBe(true)
+        found = true
+        break
+      }
+    }
+    expect(found).toBe(true)
+  })
+
+  it('同方向人物同向，反方向人物背對背', () => {
+    const same = makeApplication(0).visual!
+    const opposite = makeApplication(1).visual!
+    expect(same.agents.map(a => a.facing)).toEqual(['right', 'right'])
+    expect(opposite.agents.map(a => a.facing)).toEqual(['left', 'right'])
+    const leftDistance = Math.abs(opposite.agents[0].end - opposite.agents[0].start)
+    const rightDistance = Math.abs(opposite.agents[1].end - opposite.agents[1].start)
+    expect(leftDistance).not.toBe(rightDistance)
+  })
+
+  it('追及與延後出發動畫會在同一位置相遇', () => {
+    for (const type of [3, 4]) {
+      const visual = makeApplication(type).visual!
+      expect(visual.agents[0].end).toBeCloseTo(visual.agents[1].end)
+      expect(visual.agents[1].end - visual.agents[1].start).toBeGreaterThan(visual.agents[0].end - visual.agents[0].start)
+    }
+  })
+
+  it('接受等值小數並拒絕錯誤單位', () => {
+    const q = { ...makeBasic(), answer: 1 / 3, unit: '公里／時', units: ['公里／時', '公里'] }
+    expect(evaluateAnswer('0.3333', '公里／時', q)).toBe(true)
+    expect(evaluateAnswer('0.3333', '公里', q)).toBe(false)
+  })
+
+  it('終極挑戰稱號門檻符合 60、70、90%', () => {
+    expect(rankForScore(59)[1]).toBe('速率探險家')
+    expect(rankForScore(60)[1]).toBe('速率單車手')
+    expect(rankForScore(70)[1]).toBe('速率賽車手')
+    expect(rankForScore(90)[1]).toBe('速率機師')
+  })
+})
