@@ -52,6 +52,8 @@ export interface LevelProgress {
   completed: boolean
   best: number
   stars: number
+  firstCorrect: number
+  firstTotal: number
 }
 
 export type ProgressMap = Record<number, LevelProgress>

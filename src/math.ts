@@ -14,16 +14,15 @@ export const formulaTargets = [
 
 export function makeConversion(): Question {
   const templates = [
-    () => { const h = pick([2, 3, 4, 5]); return q(`把 ${h} 小時換成分鐘。`, h * 60, '分鐘', '1 小時＝60 分鐘。', `${h} 個 60 分鐘。`, [`${h}×60＝${h * 60}`, `答：${h * 60} 分鐘`]) },
-    () => { const m = pick([2, 3, 4, 5, 8]) * 60; return q(`把 ${m} 分鐘換成小時。`, m / 60, '小時', '60 分鐘＝1 小時。', `把分鐘數平均分成每 60 分鐘一組。`, [`${m}÷60＝${m / 60}`, `答：${m / 60} 小時`]) },
-    () => { const m = pick([2, 3, 4, 5]); return q(`把 ${m} 分鐘換成秒。`, m * 60, '秒', '1 分鐘＝60 秒。', `${m} 個 60 秒。`, [`${m}×60＝${m * 60}`, `答：${m * 60} 秒`]) },
-    () => { const km = pick([2, 3, 5, 8]); return q(`把 ${km} 公里換成公尺。`, km * 1000, '公尺', '1 公里＝1000 公尺。', `${km} 個 1000 公尺。`, [`${km}×1000＝${km * 1000}`, `答：${km * 1000} 公尺`]) },
     () => { const kmh = pick([36, 54, 72, 90]); const ans = kmh * 1000 / 60; return q(`把時速 ${kmh} 公里換成分速幾公尺？`, ans, '公尺／分', '先把公里換成公尺，再把 1 小時換成 60 分鐘。', `${kmh} 公里＝${kmh * 1000} 公尺；每分鐘是每小時的 1／60。`, [`${kmh}×1000＝${kmh * 1000}`, `${kmh * 1000}÷60＝${fmt(ans)}`, `答：分速 ${fmt(ans)} 公尺`]) },
     () => { const ms = pick([2, 3, 4, 5]); return q(`秒速 ${ms} 公尺，相當於分速幾公尺？`, ms * 60, '公尺／分', '1 分鐘有 60 秒。', `每秒走 ${ms} 公尺，60 秒共走多少？`, [`${ms}×60＝${ms * 60}`, `答：分速 ${ms * 60} 公尺`]) },
     () => { const kmh = pick([36, 54, 72, 108]); const ans = kmh * 1000 / 3600; return q(`時速 ${kmh} 公里，相當於秒速幾公尺？`, ans, '公尺／秒', '1 公里＝1000 公尺；1 小時＝3600 秒。', '距離和時間都要換成題目要的單位。', [`${kmh}×1000＝${kmh * 1000}`, `${kmh * 1000}÷3600＝${fmt(ans)}`, `答：秒速 ${fmt(ans)} 公尺`]) },
+    () => { const mpm = pick([600, 900, 1200, 1500]); const ans = mpm * 60 / 1000; return q(`分速 ${mpm} 公尺，相當於時速幾公里？`, ans, '公里／時', '先算 60 分鐘行駛幾公尺，再把公尺換成公里。', `${mpm}×60 公尺是 1 小時的距離。`, [`${mpm}×60＝${mpm * 60}（公尺／時）`, `${mpm * 60}÷1000＝${fmt(ans)}`, `答：時速 ${fmt(ans)} 公里`]) },
+    () => { const mpm = pick([120, 180, 240, 300]); const ans = mpm / 60; return q(`分速 ${mpm} 公尺，相當於秒速幾公尺？`, ans, '公尺／秒', '1 分鐘有 60 秒，要找每 1 秒的距離。', `把每分鐘的距離平均分成 60 份。`, [`${mpm}÷60＝${fmt(ans)}`, `答：秒速 ${fmt(ans)} 公尺`]) },
+    () => { const ms = pick([10, 15, 20, 25]); const ans = ms * 3.6; return q(`秒速 ${ms} 公尺，相當於時速幾公里？`, ans, '公里／時', '先換成每小時走幾公尺，再換成公里。', '秒速換成時速，可以先乘 3600，再除以 1000。', [`${ms}×3600＝${ms * 3600}（公尺／時）`, `${ms * 3600}÷1000＝${fmt(ans)}`, `答：時速 ${fmt(ans)} 公里`]) },
   ]
   const item = pick(templates)()
-  return { ...item, kind: 'conversion', category: '單位換算', units: [item.unit, '公里／時', '公尺', '秒'].filter((v, i, a) => a.indexOf(v) === i) }
+  return { ...item, kind: 'conversion', category: '速率單位換算', units: [item.unit, '公里／時', '公尺／分', '公尺／秒'].filter((v, i, a) => a.indexOf(v) === i) }
 }
 
 function q(prompt: string, answer: number, unit: string, hint1: string, hint2: string, steps: string[]): Question {

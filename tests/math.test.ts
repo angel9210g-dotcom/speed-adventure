@@ -48,6 +48,17 @@ describe('數學出題引擎', () => {
     expect(evaluateAnswer('0.3333', '公里', q)).toBe(false)
   })
 
+  it('第二關只產生時速、分速、秒速的複合單位換算', () => {
+    const allowed = new Set(['公里／時', '公尺／分', '公尺／秒'])
+    for (let i = 0; i < 300; i++) {
+      const q = makeConversion()
+      expect(q.category).toBe('速率單位換算')
+      expect(allowed.has(q.unit)).toBe(true)
+      expect(q.prompt).toMatch(/時速|分速|秒速/)
+      expect(q.prompt).not.toMatch(/^\d+\s*(小時|分鐘|秒|公里|公尺)/)
+    }
+  })
+
   it('終極挑戰稱號門檻符合 60、70、90%', () => {
     expect(rankForScore(59)[1]).toBe('速率探險家')
     expect(rankForScore(60)[1]).toBe('速率單車手')

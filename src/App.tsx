@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { averageFromSegments, evaluateAnswer, fmt, formulaTargets, makeApplication, makeAverage, makeBasic, makeConversion, makeFormulaQuestion, makeUltimateQuestion, pick, rankForScore } from './math'
-import { playFeedbackSound, RaceMusicEngine } from './music'
+import { playFeedbackSound } from './music'
 import type { AgentPath, AverageData, ProgressMap, Question, QuestionKind, Segment, VisualData } from './types'
 
 const LEVELS = [
@@ -12,10 +12,13 @@ const LEVELS = [
   { id: 6, icon: '🏆', name: '終極挑戰', subtitle: '10 題綜合大挑戰', color: 'orange' },
 ]
 
-const EMPTY_PROGRESS: ProgressMap = Object.fromEntries(LEVELS.map(l => [l.id, { completed: false, best: 0, stars: 0 }]))
+const EMPTY_PROGRESS: ProgressMap = Object.fromEntries(LEVELS.map(l => [l.id, { completed: false, best: 0, stars: 0, firstCorrect: 0, firstTotal: 0 }]))
 
 function loadProgress(): ProgressMap {
-  try { return { ...EMPTY_PROGRESS, ...JSON.parse(localStorage.getItem('speed-adventure-progress') || '{}') } }
+  try {
+    const saved = JSON.parse(localStorage.getItem('speed-adventure-progress') || '{}') as Partial<ProgressMap>
+    return Object.fromEntries(LEVELS.map(({ id }) => [id, { ...EMPTY_PROGRESS[id], ...(saved[id] || {}) }]))
+  }
   catch { return EMPTY_PROGRESS }
 }
 
@@ -30,8 +33,8 @@ export default function App() {
 
   const openLevel = (id: number) => { setTeacherSession(false); setLevel(id); setView('level'); window.scrollTo({ top: 0 }) }
   const openTeacherLevel = (id: number) => { setTeacherSession(true); setLevel(id); setView('level'); window.scrollTo({ top: 0 }) }
-  const finishLevel = (id: number, score: number) => {
-    setProgress(prev => ({ ...prev, [id]: { completed: score >= 80, best: Math.max(prev[id]?.best || 0, score), stars: score >= 100 ? 3 : score >= 80 ? 2 : score >= 60 ? 1 : 0 } }))
+  const finishLevel = (id: number, score: number, firstCorrect: number, firstTotal: number) => {
+    setProgress(prev => ({ ...prev, [id]: { completed: true, best: Math.max(prev[id]?.best || 0, score), stars: score >= 90 ? 3 : score >= 70 ? 2 : 1, firstCorrect, firstTotal } }))
   }
   const clearProgress = () => { localStorage.removeItem('speed-adventure-progress'); setProgress(EMPTY_PROGRESS) }
 
@@ -40,43 +43,52 @@ export default function App() {
     <MusicControl />
     {view === 'map' && <AdventureMap progress={progress} openLevel={openLevel} />}
     {view === 'teacher' && <TeacherPanel clearProgress={clearProgress} count={teacherCount} setCount={setTeacherCount} openLevel={openTeacherLevel} />}
-    {view === 'level' && <LevelRouter level={level} count={teacherSession ? teacherCount : 5} teacherSession={teacherSession} onFinish={score => { if (!teacherSession) finishLevel(level, score) }} goHome={() => setView(teacherSession ? 'teacher' : 'map')} />}
+    {view === 'level' && <LevelRouter level={level} count={teacherSession ? teacherCount : 5} teacherSession={teacherSession} progress={teacherSession ? EMPTY_PROGRESS : progress} onFinish={(score, correct, total) => { if (!teacherSession) finishLevel(level, score, correct, total) }} goHome={() => setView(teacherSession ? 'teacher' : 'map')} />}
     <footer>速率大冒險 · 不需登入，不蒐集個人資料 · 進度只保存在這台裝置</footer>
   </div>
 }
 
 function MusicControl() {
-  const engine = useRef<RaceMusicEngine | null>(null)
+  const audio = useRef<HTMLAudioElement | null>(null)
+  const playingRef = useRef(false)
   const [playing, setPlaying] = useState(false)
+  const [audioError, setAudioError] = useState(false)
   const [volume, setVolume] = useState(() => Number(localStorage.getItem('speed-music-volume') || 0.24))
 
   useEffect(() => {
-    engine.current = new RaceMusicEngine()
-    engine.current.setVolume(volume)
     const visibility = () => {
-      if (!engine.current || !playing) return
-      if (document.hidden) engine.current.pause()
-      else void engine.current.resume()
+      if (!audio.current || !playingRef.current) return
+      if (document.hidden) audio.current.pause()
+      else void audio.current.play()
     }
     document.addEventListener('visibilitychange', visibility)
-    return () => { document.removeEventListener('visibilitychange', visibility); engine.current?.close() }
+    return () => { document.removeEventListener('visibilitychange', visibility); audio.current?.pause() }
   }, [])
 
-  useEffect(() => { engine.current?.setVolume(volume); localStorage.setItem('speed-music-volume', String(volume)) }, [volume])
+  useEffect(() => { if (audio.current) audio.current.volume = volume; localStorage.setItem('speed-music-volume', String(volume)) }, [volume])
 
   const toggle = async () => {
-    if (!engine.current) return
-    if (playing) { engine.current.pause(); setPlaying(false); localStorage.setItem('speed-music-enabled', 'false') }
-    else { await engine.current.start(); setPlaying(true); localStorage.setItem('speed-music-enabled', 'true') }
+    if (!audio.current) return
+    if (playing) {
+      audio.current.pause(); playingRef.current = false; setPlaying(false); localStorage.setItem('speed-music-enabled', 'false')
+    } else {
+      try {
+        await audio.current.play()
+        playingRef.current = true; setPlaying(true); setAudioError(false); localStorage.setItem('speed-music-enabled', 'true')
+      } catch {
+        setAudioError(true); playingRef.current = false; setPlaying(false)
+      }
+    }
   }
 
   return <div className={`music-control ${playing ? 'playing' : ''}`} aria-label="背景音樂控制">
+    <audio ref={audio} src={`${import.meta.env.BASE_URL}audio/race-breeze.wav`} loop preload="auto" playsInline onError={() => { setAudioError(true); setPlaying(false); playingRef.current = false }}/>
     <button type="button" aria-pressed={playing} onClick={toggle} title="原創配樂：賽道晨風">
       <span aria-hidden="true">{playing ? '⏸️' : '🎵'}</span>
       <span>{playing ? '暫停音樂' : '開啟音樂'}</span>
     </button>
     {playing && <label><span>音量</span><input aria-label="背景音樂音量" type="range" min="0.05" max="0.5" step="0.01" value={volume} onChange={e => setVolume(Number(e.target.value))}/></label>}
-    <small>原創配樂：賽道晨風</small>
+    <small>{audioError ? '音樂載入失敗，請重新整理' : '原創配樂：賽道晨風'}</small>
   </div>
 }
 
@@ -129,22 +141,23 @@ function RoadTripIllustration() {
   </svg>
 }
 
-function LevelRouter({ level, count, teacherSession, onFinish, goHome }: { level: number, count: number, teacherSession: boolean, onFinish: (score: number) => void, goHome: () => void }) {
+function LevelRouter({ level, count, teacherSession, progress, onFinish, goHome }: { level: number, count: number, teacherSession: boolean, progress: ProgressMap, onFinish: (score: number, correct: number, total: number) => void, goHome: () => void }) {
   const info = LEVELS[level - 1]
+  const effectiveCount = level === 1 ? 3 : count
   return <main className="level-page">
-    <div className="level-heading"><button className="back-button" onClick={goHome}>回到{teacherSession ? '教師台' : '地圖'}</button><div><span>{teacherSession ? `教師自訂 ${count} 題` : `第 ${level} 關`}</span><h1>{info.icon} {info.name}</h1></div><FormulaMini /></div>
-    {level === 1 && <FormulaPuzzle count={count} onFinish={onFinish} />}
+    <div className="level-heading"><button className="back-button" onClick={goHome}>回到{teacherSession ? '教師台' : '地圖'}</button><div><span>{teacherSession ? (level === 1 ? '固定 3 題' : `教師自訂 ${count} 題`) : `第 ${level} 關`}</span><h1>{info.icon} {info.name}</h1></div><FormulaMini /></div>
+    {level === 1 && <FormulaPuzzle count={effectiveCount} onFinish={onFinish} />}
     {level === 2 && <QuestionPractice key={`conversion-${count}`} maker={makeConversion} count={count} onFinish={onFinish} />}
     {level === 3 && <QuestionPractice key={`basic-${count}`} maker={makeBasic} count={count} onFinish={onFinish} />}
     {level === 4 && <QuestionPractice key={`average-${count}`} maker={makeAverage} count={count} onFinish={onFinish} />}
     {level === 5 && <QuestionPractice key={`application-${count}`} maker={makeApplication} count={count} onFinish={onFinish} />}
-    {level === 6 && <UltimateChallenge onFinish={onFinish} />}
+    {level === 6 && <UltimateChallenge progress={progress} onFinish={onFinish} />}
   </main>
 }
 
 function FormulaMini() { return <div className="formula-mini"><span>速率＝距離÷時間</span><span>距離＝速率×時間</span></div> }
 
-function FormulaPuzzle({ count, onFinish }: { count: number, onFinish: (score: number) => void }) {
+function FormulaPuzzle({ count, onFinish }: { count: number, onFinish: (score: number, correct: number, total: number) => void }) {
   const total = count
   const [index, setIndex] = useState(0)
   const [correct, setCorrect] = useState(0)
@@ -152,18 +165,21 @@ function FormulaPuzzle({ count, onFinish }: { count: number, onFinish: (score: n
   const [bank, setBank] = useState<string[]>(() => shuffle([...formulaTargets[0].tokens]))
   const [answer, setAnswer] = useState<string[]>([])
   const [attempts, setAttempts] = useState(0)
+  const [firstResult, setFirstResult] = useState<boolean | null>(null)
   const [status, setStatus] = useState<'idle'|'right'|'wrong'|'solution'>('idle')
 
   const next = () => {
-    if (index + 1 >= total) { setIndex(total); onFinish(Math.round(correct / total * 100)); return }
+    if (index + 1 >= total) { setIndex(total); onFinish(Math.round(correct / total * 100), correct, total); return }
     const t = formulaTargets[(index + 1) % formulaTargets.length]
-    setIndex(i => i + 1); setTarget(t); setBank(shuffle([...t.tokens])); setAnswer([]); setAttempts(0); setStatus('idle')
+    setIndex(i => i + 1); setTarget(t); setBank(shuffle([...t.tokens])); setAnswer([]); setAttempts(0); setFirstResult(null); setStatus('idle')
   }
   if (index >= total) return <Completion score={Math.round(correct / total * 100)} correct={correct} total={total} retry={() => location.reload()} />
   const choose = (token: string, i: number) => { if (status === 'right' || status === 'solution') return; setAnswer(a => [...a, token]); setBank(b => b.filter((_, n) => n !== i)); setStatus('idle') }
   const remove = (token: string, i: number) => { setBank(b => [...b, token]); setAnswer(a => a.filter((_, n) => n !== i)); setStatus('idle') }
   const check = () => {
-    if (answer.join('') === target.tokens.join('')) { void playFeedbackSound('correct'); setCorrect(c => c + 1); setStatus('right') }
+    const okay = answer.join('') === target.tokens.join('')
+    if (firstResult === null) { setFirstResult(okay); if (okay) setCorrect(c => c + 1) }
+    if (okay) { void playFeedbackSound('correct'); setStatus('right') }
     else { void playFeedbackSound('wrong'); setAttempts(a => a + 1); setStatus('wrong') }
   }
   return <section className="activity-card formula-puzzle">
@@ -177,32 +193,35 @@ function FormulaPuzzle({ count, onFinish }: { count: number, onFinish: (score: n
     <Feedback status={status} attempts={attempts} hint1={target.hint} hint2={`看看三個量的關係：${target.tokens.join(' ')}`} />
     <div className="action-row">
       <button className="secondary" onClick={() => { setBank(shuffle([...target.tokens])); setAnswer([]); setStatus('idle') }}>重新排列</button>
-      {status !== 'right' && status !== 'solution' && <button className="ghost" onClick={() => { setAnswer([...target.tokens]); setBank([]); setStatus('solution') }}>看完整解答</button>}
+      {status !== 'right' && status !== 'solution' && <button className="ghost" onClick={() => { if (firstResult === null) setFirstResult(false); setAnswer([...target.tokens]); setBank([]); setStatus('solution') }}>看完整解答</button>}
       {status === 'right' || status === 'solution' ? <button className="primary" onClick={next}>下一題</button> : <button className="primary" disabled={answer.length < 5} onClick={check}>檢查答案</button>}
     </div>
   </section>
 }
 
-function QuestionPractice({ maker, count, onFinish }: { maker: () => Question, count: number, onFinish: (score: number) => void }) {
+function QuestionPractice({ maker, count, onFinish }: { maker: () => Question, count: number, onFinish: (score: number, correct: number, total: number) => void }) {
   const [questions] = useState(() => Array.from({ length: count }, maker))
   const [index, setIndex] = useState(0)
   const [correct, setCorrect] = useState(0)
   const [input, setInput] = useState('')
   const [unit, setUnit] = useState('')
   const [attempts, setAttempts] = useState(0)
+  const [firstResult, setFirstResult] = useState<boolean | null>(null)
   const [status, setStatus] = useState<'idle'|'right'|'wrong'|'solution'>('idle')
   const question = questions[index]
 
   useEffect(() => { if (question) setUnit(question.units?.[0] || question.unit) }, [question])
   if (!question) return <Completion score={Math.round(correct / count * 100)} correct={correct} total={count} retry={() => location.reload()} />
   const check = () => {
-    if (evaluateAnswer(input, unit, question)) { void playFeedbackSound('correct'); setCorrect(c => c + 1); setStatus('right') }
+    const okay = evaluateAnswer(input, unit, question)
+    if (firstResult === null) { setFirstResult(okay); if (okay) setCorrect(c => c + 1) }
+    if (okay) { void playFeedbackSound('correct'); setStatus('right') }
     else { void playFeedbackSound('wrong'); setAttempts(a => a + 1); setStatus('wrong') }
   }
   const next = () => {
     const finalCorrect = correct
-    if (index + 1 >= count) onFinish(Math.round(finalCorrect / count * 100))
-    setIndex(i => i + 1); setInput(''); setAttempts(0); setStatus('idle')
+    if (index + 1 >= count) onFinish(Math.round(finalCorrect / count * 100), finalCorrect, count)
+    setIndex(i => i + 1); setInput(''); setAttempts(0); setFirstResult(null); setStatus('idle')
   }
   return <section className="activity-card question-practice">
     <ProgressDots current={index} total={count} />
@@ -218,7 +237,7 @@ function QuestionPractice({ maker, count, onFinish }: { maker: () => Question, c
         <Feedback status={status} attempts={attempts} hint1={question.hint1} hint2={question.hint2} />
         {status === 'solution' && <SolutionSteps steps={question.steps} />}
         <div className="action-row">
-          {status !== 'right' && status !== 'solution' && <button className="ghost" onClick={() => setStatus('solution')}>看完整解答</button>}
+          {status !== 'right' && status !== 'solution' && <button className="ghost" onClick={() => { if (firstResult === null) setFirstResult(false); setStatus('solution') }}>看完整解答</button>}
           {status === 'right' || status === 'solution' ? <button className="primary" onClick={next}>下一題</button> : <button className="primary" onClick={check} disabled={!input}>檢查答案</button>}
         </div>
       </div>
@@ -294,22 +313,22 @@ function SolutionSteps({ steps }: { steps: string[] }) { return <div className="
 function ProgressDots({ current, total }: { current: number, total: number }) { return <div className="question-progress"><span>第 {current + 1} / {total} 題</span><div>{Array.from({ length: total }).map((_, i) => <i key={i} className={i < current ? 'done' : i === current ? 'current' : ''} />)}</div></div> }
 
 function Completion({ score, correct, total, retry }: { score: number, correct: number, total: number, retry: () => void }) {
-  const passed = score >= 80
-  return <section className="completion-card"><div className="badge-big">{passed ? '🏅' : '🌱'}</div><span className="eyebrow">關卡完成</span><h2>{passed ? '成功取得冒險徽章！' : '再練一次，就會更熟練！'}</h2><div className="score-ring" style={{ '--score': `${score * 3.6}deg` } as React.CSSProperties}><b>{score}%</b><span>答對率</span></div><p>答對 {correct} 題／共 {total} 題。{passed ? '已達到 80% 過關標準。' : '達到 80% 就能開啟下一關。'}</p><button className="primary" onClick={retry}>重新練習</button></section>
+  return <section className="completion-card"><div className="badge-big">🏅</div><span className="eyebrow">關卡完成</span><h2>完成所有題目與訂正！</h2><div className="score-ring" style={{ '--score': `${score * 3.6}deg` } as React.CSSProperties}><b>{score}%</b><span>首次答對率</span></div><p>第一次作答答對 {correct} 題／共 {total} 題。這份紀錄會加入最後的冒險稱號統計。</p><button className="primary" onClick={retry}>重新練習</button></section>
 }
 
 interface ChallengeRecord { question: Question, correct: boolean, input: string, unit: string }
-function UltimateChallenge({ onFinish }: { onFinish: (score: number) => void }) {
+function UltimateChallenge({ progress, onFinish }: { progress: ProgressMap, onFinish: (score: number, correct: number, total: number) => void }) {
   const [questions, setQuestions] = useState(() => Array.from({ length: 10 }, (_, i) => makeUltimateQuestion(i)))
   const [index, setIndex] = useState(0)
   const [records, setRecords] = useState<ChallengeRecord[]>([])
+  const [baselineRecords, setBaselineRecords] = useState<ChallengeRecord[] | null>(null)
   const [input, setInput] = useState('')
   const [unit, setUnit] = useState(questions[0].units?.[0] || questions[0].unit)
   const [attempts, setAttempts] = useState(0)
   const [firstResult, setFirstResult] = useState<boolean | null>(null)
   const [status, setStatus] = useState<'idle'|'right'|'wrong'|'solution'>('idle')
   const q = questions[index]
-  if (!q) return <ChallengeReport records={records} onFinish={onFinish} retryWrong={(wrong) => { setQuestions(wrong); setIndex(0); setRecords([]); setInput(''); setUnit(wrong[0]?.units?.[0] || wrong[0]?.unit || ''); setAttempts(0); setFirstResult(null); setStatus('idle') }} />
+  if (!q) return <ChallengeReport records={baselineRecords || records} progress={progress} onFinish={onFinish} retryWrong={(wrong) => { if (!baselineRecords) setBaselineRecords(records); setQuestions(wrong); setIndex(0); setRecords([]); setInput(''); setUnit(wrong[0]?.units?.[0] || wrong[0]?.unit || ''); setAttempts(0); setFirstResult(null); setStatus('idle') }} />
   const submit = () => {
     const okay = evaluateAnswer(input, unit, q)
     void playFeedbackSound(okay ? 'correct' : 'wrong')
@@ -324,13 +343,17 @@ function UltimateChallenge({ onFinish }: { onFinish: (score: number) => void }) 
   return <section className="activity-card challenge-card"><ProgressDots current={index} total={questions.length}/><div className="challenge-banner"><span>🏁</span><div><b>不提示題型</b><p>先讀懂問題，再決定要用哪個公式。</p></div></div><h2>{q.prompt}</h2>{q.average && <AverageDiagram data={q.average}/>} {q.visual && <MotionDiagram data={q.visual}/>}<div className="answer-entry">{q.options ? <div className="option-grid">{q.options.map(o=><button key={o} className={input===o?'selected':''} onClick={()=>setInput(o)}>{o}</button>)}</div> : <><label>我的答案<input inputMode="decimal" value={input} onChange={e=>setInput(e.target.value)}/></label><label>單位<select value={unit} onChange={e=>setUnit(e.target.value)}>{q.units?.map(u=><option key={u}>{u}</option>)}</select></label></>}</div><Feedback status={status} attempts={attempts} hint1={q.hint1} hint2={q.hint2}/>{status==='solution'&&<SolutionSteps steps={q.steps}/>}<div className="action-row">{status!=='right'&&status!=='solution'&&<button className="ghost" onClick={()=>{if(firstResult===null)setFirstResult(false);setStatus('solution')}}>看完整解答</button>}{status==='right'?<button className="primary" onClick={()=>next()}>下一題</button>:status==='solution'?<button className="primary" onClick={()=>next(true)}>下一題</button>:<button className="primary" disabled={!input} onClick={submit}>送出答案</button>}</div></section>
 }
 
-function ChallengeReport({ records, onFinish, retryWrong }: { records: ChallengeRecord[], onFinish: (score: number) => void, retryWrong: (q: Question[]) => void }) {
-  const correct = records.filter(r => r.correct).length, score = Math.round(correct / records.length * 100)
+function ChallengeReport({ records, progress, onFinish, retryWrong }: { records: ChallengeRecord[], progress: ProgressMap, onFinish: (score: number, correct: number, total: number) => void, retryWrong: (q: Question[]) => void }) {
+  const correct = records.filter(r => r.correct).length, challengeScore = Math.round(correct / records.length * 100)
+  const prior = [1, 2, 3, 4, 5].map(id => progress[id]).filter(Boolean)
+  const overallCorrect = prior.reduce((sum, item) => sum + item.firstCorrect, 0) + correct
+  const overallTotal = prior.reduce((sum, item) => sum + item.firstTotal, 0) + records.length
+  const score = overallTotal ? Math.round(overallCorrect / overallTotal * 100) : challengeScore
   const badge = rankForScore(score)
   const cats = Array.from(new Set(records.map(r => r.question.category))).map(cat => { const rs = records.filter(r => r.question.category === cat); return { cat, value: Math.round(rs.filter(r => r.correct).length / rs.length * 100) } })
   const wrong = records.filter(r => !r.correct)
-  useEffect(() => onFinish(score), [])
-  return <section className="report-card"><div className="rank-badge"><span>{badge[0]}</span><div><small>本次稱號</small><h2>{badge[1]}</h2></div></div><div className="report-score"><div className="score-ring" style={{ '--score': `${score * 3.6}deg` } as React.CSSProperties}><b>{score}%</b><span>答對率</span></div><div><h3>挑戰完成！</h3><p>答對 {correct} 題，答錯 {records.length-correct} 題。</p><small>60% 單車手 · 70% 賽車手 · 90% 機師</small></div></div><h3>各類題型正確率</h3><div className="category-stats">{cats.map(c=><div key={c.cat}><span>{c.cat}</span><div><i style={{width:`${c.value}%`}}/></div><b>{c.value}%</b></div>)}</div>{wrong.length>0?<><div className="focus-note"><b>需要加強</b><span>{Array.from(new Set(wrong.map(w=>w.question.category))).join('、')}。先看懂錯題步驟，再重新挑戰。</span></div><div className="wrong-list">{wrong.map((r,i)=><details key={r.question.id}><summary>錯題 {i+1}：{r.question.prompt}</summary><SolutionSteps steps={r.question.steps}/></details>)}</div><button className="primary" onClick={()=>retryWrong(wrong.map(w=>w.question))}>重新挑戰錯題</button></>:<div className="feedback right"><b>全部答對！</b><span>你已經能靈活運用速率概念。</span></div>}</section>
+  useEffect(() => onFinish(challengeScore, correct, records.length), [])
+  return <section className="report-card"><div className="rank-badge"><span>{badge[0]}</span><div><small>冒險稱號</small><h2>{badge[1]}</h2></div></div><div className="report-score"><div className="score-ring" style={{ '--score': `${score * 3.6}deg` } as React.CSSProperties}><b>{score}%</b><span>總答對率</span></div><div><h3>挑戰完成！</h3><p>所有關卡第一次作答共答對 {overallCorrect} 題／{overallTotal} 題。</p><small>訂正能幫助學會觀念；稱號只讀取每題第一次作答。</small></div></div><h3>終極挑戰各類題型正確率</h3><div className="category-stats">{cats.map(c=><div key={c.cat}><span>{c.cat}</span><div><i style={{width:`${c.value}%`}}/></div><b>{c.value}%</b></div>)}</div>{wrong.length>0?<><div className="focus-note"><b>需要加強</b><span>{Array.from(new Set(wrong.map(w=>w.question.category))).join('、')}。先看懂錯題步驟，再重新挑戰。</span></div><div className="wrong-list">{wrong.map((r,i)=><details key={r.question.id}><summary>錯題 {i+1}：{r.question.prompt}</summary><SolutionSteps steps={r.question.steps}/></details>)}</div><button className="primary" onClick={()=>retryWrong(wrong.map(w=>w.question))}>重新挑戰錯題</button></>:<div className="feedback right"><b>全部答對！</b><span>你已經能靈活運用速率概念。</span></div>}</section>
 }
 
 function TeacherPanel({ clearProgress, count, setCount, openLevel }: { clearProgress: () => void, count: number, setCount: (count: number) => void, openLevel: (id: number) => void }) {
