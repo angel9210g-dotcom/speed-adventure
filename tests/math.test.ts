@@ -65,4 +65,9 @@ describe('數學出題引擎', () => {
     expect(rankForScore(70)[1]).toBe('速率賽車手')
     expect(rankForScore(90)[1]).toBe('速率機師')
   })
+
+  it('提早或延後出發只保留給證書後加碼挑戰', () => {
+    for (let i = 0; i < 500; i++) expect(makeApplication().category).not.toBe('提早或延後出發')
+    expect(makeApplication(4).category).toBe('提早或延後出發')
+  })
 })

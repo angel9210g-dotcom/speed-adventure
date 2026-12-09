@@ -78,7 +78,7 @@ function vis(type: VisualData['type'], agents: VisualData['agents'], note: strin
 }
 
 export function makeApplication(forced?: number): Question {
-  const type = forced ?? Math.floor(Math.random() * 6)
+  const type = forced ?? pick([0, 1, 2, 3, 5])
   if (type === 0) {
     const fast = pick([5, 6, 7]), slow = fast - pick([1, 2]), minutes = pick([5, 10]), seconds = minutes * 60, ans = (fast - slow) * seconds
     return app('同方向行進', `小明和小花從操場起點同時出發，朝相同方向跑步。小明秒速 ${fast} 公尺，小花秒速 ${slow} 公尺。${minutes} 分鐘後兩人相距多少公尺？`, ans, '公尺', '先把分鐘換成秒，再分別想兩人走了多遠。', `兩人同方向，較快的人每秒多走 ${fast - slow} 公尺。`, [`${minutes}×60＝${seconds}（秒）`, `${fast}×${seconds}＝${fast * seconds}`, `${slow}×${seconds}＝${slow * seconds}`, `${fast * seconds}－${slow * seconds}＝${ans}`, `答：相距 ${ans} 公尺`], vis('same', [agent('小明','#4a7bdc',0,1,'right','runner'), agent('小花','#ee8b4a',0,slow/fast,'right','runner')], '兩人同向，臉都朝右。'))
