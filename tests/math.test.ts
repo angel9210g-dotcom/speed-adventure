@@ -66,8 +66,20 @@ describe('數學出題引擎', () => {
     expect(rankForScore(90)[1]).toBe('速率機師')
   })
 
-  it('提早或延後出發只保留給證書後加碼挑戰', () => {
-    for (let i = 0; i < 500; i++) expect(makeApplication().category).not.toBe('提早或延後出發')
-    expect(makeApplication(4).category).toBe('提早或延後出發')
+  it('第五關只出現課本 104、105 頁的同向、反向與相遇題', () => {
+    const allowed = new Set(['同方向行進', '反方向行進', '相遇問題'])
+    for (let i = 0; i < 500; i++) expect(allowed.has(makeApplication().category)).toBe(true)
+  })
+
+  it('追及問題只保留給證書後最難額外挑戰', () => {
+    for (let i = 0; i < 500; i++) expect(makeApplication().category).not.toBe('追及問題')
+    expect(makeApplication(3).category).toBe('追及問題')
+  })
+
+  it('終極挑戰固定為一題選擇與兩題計算', () => {
+    const questions = [0, 1, 2].map(makeUltimateQuestion)
+    expect(questions.filter(q => q.options).length).toBe(1)
+    expect(questions.filter(q => !q.options).length).toBe(2)
+    expect(new Set(questions.map(q => q.prompt)).size).toBe(3)
   })
 })

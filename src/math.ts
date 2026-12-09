@@ -78,7 +78,7 @@ function vis(type: VisualData['type'], agents: VisualData['agents'], note: strin
 }
 
 export function makeApplication(forced?: number): Question {
-  const type = forced ?? pick([0, 1, 2, 3, 5])
+  const type = forced ?? pick([0, 1, 2])
   if (type === 0) {
     const fast = pick([5, 6, 7]), slow = fast - pick([1, 2]), minutes = pick([5, 10]), seconds = minutes * 60, ans = (fast - slow) * seconds
     return app('同方向行進', `小明和小花從操場起點同時出發，朝相同方向跑步。小明秒速 ${fast} 公尺，小花秒速 ${slow} 公尺。${minutes} 分鐘後兩人相距多少公尺？`, ans, '公尺', '先把分鐘換成秒，再分別想兩人走了多遠。', `兩人同方向，較快的人每秒多走 ${fast - slow} 公尺。`, [`${minutes}×60＝${seconds}（秒）`, `${fast}×${seconds}＝${fast * seconds}`, `${slow}×${seconds}＝${slow * seconds}`, `${fast * seconds}－${slow * seconds}＝${ans}`, `答：相距 ${ans} 公尺`], vis('same', [agent('小明','#4a7bdc',0,1,'right','runner'), agent('小花','#ee8b4a',0,slow/fast,'right','runner')], '兩人同向，臉都朝右。'))
@@ -118,8 +118,33 @@ export function makeFormulaQuestion(): Question {
 }
 
 export function makeUltimateQuestion(index: number): Question {
-  const makers = [makeFormulaQuestion, makeConversion, makeBasic, makeAverage, makeApplication]
-  return makers[index % makers.length]()
+  if (index % 3 === 0) {
+    return {
+      id: rid(), kind: 'conversion', category: '跨單位速率判斷',
+      prompt: '建業列車的時速是 75 公里，米恩列車的分速是 1200 公尺。兩列車同時行駛相同時間，哪一列車會先到達？',
+      answer: '建業列車', unit: '公式', options: ['建業列車', '米恩列車', '同時到達'],
+      hint1: '先把兩列車的速率換成相同單位。',
+      hint2: '時速 75 公里＝每小時 75000 公尺，再除以 60。',
+      steps: ['75 公里／時＝75000 公尺／時', '75000÷60＝1250（公尺／分）', '1250 公尺／分＞1200 公尺／分', '答：建業列車會先到達'],
+    }
+  }
+  if (index % 3 === 1) {
+    const distance = 6, upTime = 3.8, downTime = 2.2
+    const average = averageFromSegments('登山往返旅程', [
+      { speed: distance / upTime, time: upTime, color: 'blue', label: '上山' },
+      { speed: distance / downTime, time: downTime, color: 'orange', label: '下山' },
+    ])
+    const answer = average.distance / average.time
+    return {
+      id: rid(), kind: 'average', category: '往返平均速率',
+      prompt: '姐姐登山，上山路長 6 公里，花了 3.8 小時；下山走相同的路，花了 2.2 小時。整趟登山旅程的平均速率是多少？',
+      answer, unit: '公里／時', units: ['公里／時', '公里', '小時'],
+      hint1: '上山和下山各走 6 公里，先合併總距離。',
+      hint2: '平均速率＝總距離÷總時間，不是把上、下山速率相加除以 2。',
+      steps: ['總距離：6＋6＝12（公里）', '總時間：3.8＋2.2＝6（小時）', `12÷6＝${fmt(answer)}`, `答：平均時速 ${fmt(answer)} 公里`], average,
+    }
+  }
+  return makeApplication(pick([0, 1, 2]))
 }
 
 export const evaluateAnswer = (input: string, unit: string, question: Question) => {
