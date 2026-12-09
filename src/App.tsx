@@ -9,7 +9,7 @@ const LEVELS = [
   { id: 3, icon: '🚲', name: '基礎速率', subtitle: '選對公式再出發', color: 'orange' },
   { id: 4, icon: '🛣️', name: '平均速率', subtitle: '看懂每一段旅程', color: 'purple' },
   { id: 5, icon: '🧭', name: '生活應用', subtitle: '解開六種旅行任務', color: 'green' },
-  { id: 6, icon: '🏆', name: '終極挑戰', subtitle: '2 題綜合大挑戰', color: 'orange' },
+  { id: 6, icon: '🏆', name: '終極挑戰', subtitle: '3 題綜合大挑戰', color: 'orange' },
 ]
 
 const EMPTY_PROGRESS: ProgressMap = Object.fromEntries(LEVELS.map(l => [l.id, { completed: false, best: 0, stars: 0, firstCorrect: 0, firstTotal: 0 }]))
@@ -37,12 +37,13 @@ export default function App() {
     setProgress(prev => ({ ...prev, [id]: { completed: true, best: Math.max(prev[id]?.best || 0, score), stars: score >= 90 ? 3 : score >= 70 ? 2 : 1, firstCorrect, firstTotal } }))
   }
   const clearProgress = () => { localStorage.removeItem('speed-adventure-progress'); setProgress(EMPTY_PROGRESS) }
+  const restartAdventure = () => { localStorage.removeItem('speed-adventure-progress'); setProgress(EMPTY_PROGRESS); setTeacherSession(false); setLevel(1); setView('map'); window.scrollTo({ top: 0 }) }
 
   return <div className="app-shell">
     <Header view={view} goHome={() => setView('map')} goTeacher={() => setView('teacher')} />
     {view === 'map' && <AdventureMap progress={progress} openLevel={openLevel} />}
     {view === 'teacher' && <TeacherPanel clearProgress={clearProgress} count={teacherCount} setCount={setTeacherCount} openLevel={openTeacherLevel} />}
-    {view === 'level' && <LevelRouter level={level} count={teacherSession ? teacherCount : 5} teacherSession={teacherSession} progress={teacherSession ? EMPTY_PROGRESS : progress} onFinish={(score, correct, total) => { if (!teacherSession) finishLevel(level, score, correct, total) }} goHome={() => setView(teacherSession ? 'teacher' : 'map')} />}
+    {view === 'level' && <LevelRouter level={level} count={teacherSession ? teacherCount : 5} teacherSession={teacherSession} progress={teacherSession ? EMPTY_PROGRESS : progress} onFinish={(score, correct, total) => { if (!teacherSession) finishLevel(level, score, correct, total) }} onRestart={restartAdventure} goHome={() => setView(teacherSession ? 'teacher' : 'map')} />}
     <footer>速率大冒險 · 不需登入，不蒐集個人資料 · 進度只保存在這台裝置</footer>
   </div>
 }
@@ -141,17 +142,17 @@ function RoadTripIllustration() {
   </svg>
 }
 
-function LevelRouter({ level, count, teacherSession, progress, onFinish, goHome }: { level: number, count: number, teacherSession: boolean, progress: ProgressMap, onFinish: (score: number, correct: number, total: number) => void, goHome: () => void }) {
+function LevelRouter({ level, count, teacherSession, progress, onFinish, onRestart, goHome }: { level: number, count: number, teacherSession: boolean, progress: ProgressMap, onFinish: (score: number, correct: number, total: number) => void, onRestart: () => void, goHome: () => void }) {
   const info = LEVELS[level - 1]
   const effectiveCount = level === 1 ? 3 : count
   return <main className="level-page">
-    <div className="level-heading"><button className="back-button" onClick={goHome}>回到{teacherSession ? '教師台' : '地圖'}</button><div><span>{teacherSession ? (level === 1 ? '固定 3 題' : `教師自訂 ${count} 題`) : `第 ${level} 關`}</span><h1>{info.icon} {info.name}</h1></div><FormulaMini /></div>
+    <div className="level-heading"><button className="back-button" onClick={goHome}>回到{teacherSession ? '教師台' : '地圖'}</button><div><span>{teacherSession ? (level === 1 || level === 6 ? '固定 3 題' : `教師自訂 ${count} 題`) : `第 ${level} 關`}</span><h1>{info.icon} {info.name}</h1></div><FormulaMini /></div>
     {level === 1 && <FormulaPuzzle count={effectiveCount} onFinish={onFinish} />}
     {level === 2 && <QuestionPractice key={`conversion-${count}`} maker={makeConversion} count={count} onFinish={onFinish} />}
     {level === 3 && <QuestionPractice key={`basic-${count}`} maker={makeBasic} count={count} onFinish={onFinish} />}
     {level === 4 && <QuestionPractice key={`average-${count}`} maker={makeAverage} count={count} onFinish={onFinish} />}
     {level === 5 && <QuestionPractice key={`application-${count}`} maker={makeApplication} count={count} onFinish={onFinish} />}
-    {level === 6 && <UltimateChallenge progress={progress} onFinish={onFinish} />}
+    {level === 6 && <UltimateChallenge progress={progress} onFinish={onFinish} onRestart={onRestart} />}
   </main>
 }
 
@@ -193,7 +194,7 @@ function FormulaPuzzle({ count, onFinish }: { count: number, onFinish: (score: n
     <Feedback status={status} attempts={attempts} hint1={target.hint} hint2={`看看三個量的關係：${target.tokens.join(' ')}`} />
     <div className="action-row">
       <button className="secondary" onClick={() => { setBank(shuffle([...target.tokens])); setAnswer([]); setStatus('idle') }}>重新排列</button>
-      {status !== 'right' && status !== 'solution' && <button className="ghost" disabled={firstResult === null} onClick={() => { setAnswer([...target.tokens]); setBank([]); setStatus('solution') }}>{firstResult === null ? '先作答一次才能看解答' : '看完整解答'}</button>}
+      {status !== 'right' && status !== 'solution' && <button className="solution-button" disabled={firstResult === null} onClick={() => { setAnswer([...target.tokens]); setBank([]); setStatus('solution') }}>看完整解答</button>}
       {status === 'right' || status === 'solution' ? <button className="primary" onClick={next}>下一題</button> : <button className="primary" disabled={answer.length < 5} onClick={check}>檢查答案</button>}
     </div>
   </section>
@@ -237,7 +238,7 @@ function QuestionPractice({ maker, count, onFinish }: { maker: () => Question, c
         <Feedback status={status} attempts={attempts} hint1={question.hint1} hint2={question.hint2} />
         {status === 'solution' && <SolutionSteps steps={question.steps} />}
         <div className="action-row">
-          {status !== 'right' && status !== 'solution' && <button className="ghost" disabled={firstResult === null} onClick={() => setStatus('solution')}>{firstResult === null ? '先作答一次才能看解答' : '看完整解答'}</button>}
+          {status !== 'right' && status !== 'solution' && <button className="solution-button" disabled={firstResult === null} onClick={() => setStatus('solution')}>看完整解答</button>}
           {status === 'right' || status === 'solution' ? <button className="primary" onClick={next}>下一題</button> : <button className="primary" onClick={check} disabled={!input}>檢查答案</button>}
         </div>
       </div>
@@ -317,8 +318,8 @@ function Completion({ score, correct, total, retry }: { score: number, correct: 
 }
 
 interface ChallengeRecord { question: Question, correct: boolean, input: string, unit: string }
-function UltimateChallenge({ progress, onFinish }: { progress: ProgressMap, onFinish: (score: number, correct: number, total: number) => void }) {
-  const [questions, setQuestions] = useState(() => Array.from({ length: 2 }, (_, i) => makeUltimateQuestion(i)))
+function UltimateChallenge({ progress, onFinish, onRestart }: { progress: ProgressMap, onFinish: (score: number, correct: number, total: number) => void, onRestart: () => void }) {
+  const [questions, setQuestions] = useState(() => Array.from({ length: 3 }, (_, i) => makeUltimateQuestion(i)))
   const [index, setIndex] = useState(0)
   const [records, setRecords] = useState<ChallengeRecord[]>([])
   const [baselineRecords, setBaselineRecords] = useState<ChallengeRecord[] | null>(null)
@@ -330,8 +331,8 @@ function UltimateChallenge({ progress, onFinish }: { progress: ProgressMap, onFi
   const [bonusStarted, setBonusStarted] = useState(false)
   const q = questions[index]
   if (!q) {
-    if (bonusStarted) return <BonusChallenge />
-    return <ChallengeReport records={baselineRecords || records} progress={progress} onFinish={onFinish} onContinueBonus={() => setBonusStarted(true)} retryWrong={(wrong) => { if (!baselineRecords) setBaselineRecords(records); setQuestions(wrong); setIndex(0); setRecords([]); setInput(''); setUnit(wrong[0]?.units?.[0] || wrong[0]?.unit || ''); setAttempts(0); setFirstResult(null); setStatus('idle') }} />
+    if (bonusStarted) return <BonusChallenge onRestart={onRestart} />
+    return <ChallengeReport records={baselineRecords || records} progress={progress} onFinish={onFinish} onContinueBonus={() => setBonusStarted(true)} onRestart={onRestart} retryWrong={(wrong) => { if (!baselineRecords) setBaselineRecords(records); setQuestions(wrong); setIndex(0); setRecords([]); setInput(''); setUnit(wrong[0]?.units?.[0] || wrong[0]?.unit || ''); setAttempts(0); setFirstResult(null); setStatus('idle') }} />
   }
   const submit = () => {
     const okay = evaluateAnswer(input, unit, q)
@@ -344,10 +345,10 @@ function UltimateChallenge({ progress, onFinish }: { progress: ProgressMap, onFi
     setRecords(r => [...r, rec]); const nq = questions[index + 1]
     setIndex(i => i + 1); setInput(''); setUnit(nq?.units?.[0] || nq?.unit || ''); setAttempts(0); setFirstResult(null); setStatus('idle')
   }
-  return <section className="activity-card challenge-card"><ProgressDots current={index} total={questions.length}/><div className="challenge-banner"><span>🏁</span><div><b>不提示題型</b><p>先讀懂問題，再決定要用哪個公式。</p></div></div><h2>{q.prompt}</h2>{q.average && <AverageDiagram data={q.average}/>} {q.visual && <MotionDiagram data={q.visual}/>}<div className="answer-entry">{q.options ? <div className="option-grid">{q.options.map(o=><button key={o} className={input===o?'selected':''} onClick={()=>setInput(o)}>{o}</button>)}</div> : <><label>我的答案<input inputMode="decimal" value={input} onChange={e=>setInput(e.target.value)}/></label><label>單位<select value={unit} onChange={e=>setUnit(e.target.value)}>{q.units?.map(u=><option key={u}>{u}</option>)}</select></label></>}</div><Feedback status={status} attempts={attempts} hint1={q.hint1} hint2={q.hint2}/>{status==='solution'&&<SolutionSteps steps={q.steps}/>}<div className="action-row">{status!=='right'&&status!=='solution'&&<button className="ghost" disabled={firstResult===null} onClick={()=>setStatus('solution')}>{firstResult===null?'先作答一次才能看解答':'看完整解答'}</button>}{status==='right'?<button className="primary" onClick={()=>next()}>下一題</button>:status==='solution'?<button className="primary" onClick={()=>next(true)}>下一題</button>:<button className="primary" disabled={!input} onClick={submit}>送出答案</button>}</div></section>
+  return <section className="activity-card challenge-card"><ProgressDots current={index} total={questions.length}/><div className="challenge-banner"><span>🏁</span><div><b>不提示題型</b><p>先讀懂問題，再決定要用哪個公式。</p></div></div><h2>{q.prompt}</h2>{q.average && <AverageDiagram data={q.average}/>} {q.visual && <MotionDiagram data={q.visual}/>}<div className="answer-entry">{q.options ? <div className="option-grid">{q.options.map(o=><button key={o} className={input===o?'selected':''} onClick={()=>setInput(o)}>{o}</button>)}</div> : <><label>我的答案<input inputMode="decimal" value={input} onChange={e=>setInput(e.target.value)}/></label><label>單位<select value={unit} onChange={e=>setUnit(e.target.value)}>{q.units?.map(u=><option key={u}>{u}</option>)}</select></label></>}</div><Feedback status={status} attempts={attempts} hint1={q.hint1} hint2={q.hint2}/>{status==='solution'&&<SolutionSteps steps={q.steps}/>}<div className="action-row">{status!=='right'&&status!=='solution'&&<button className="solution-button" disabled={firstResult===null} onClick={()=>setStatus('solution')}>看完整解答</button>}{status==='right'?<button className="primary" onClick={()=>next()}>下一題</button>:status==='solution'?<button className="primary" onClick={()=>next(true)}>下一題</button>:<button className="primary" disabled={!input} onClick={submit}>送出答案</button>}</div></section>
 }
 
-function ChallengeReport({ records, progress, onFinish, retryWrong, onContinueBonus }: { records: ChallengeRecord[], progress: ProgressMap, onFinish: (score: number, correct: number, total: number) => void, retryWrong: (q: Question[]) => void, onContinueBonus: () => void }) {
+function ChallengeReport({ records, progress, onFinish, retryWrong, onContinueBonus, onRestart }: { records: ChallengeRecord[], progress: ProgressMap, onFinish: (score: number, correct: number, total: number) => void, retryWrong: (q: Question[]) => void, onContinueBonus: () => void, onRestart: () => void }) {
   const correct = records.filter(r => r.correct).length, challengeScore = Math.round(correct / records.length * 100)
   const prior = [1, 2, 3, 4, 5].map(id => progress[id]).filter(Boolean)
   const overallCorrect = prior.reduce((sum, item) => sum + item.firstCorrect, 0) + correct
@@ -356,11 +357,23 @@ function ChallengeReport({ records, progress, onFinish, retryWrong, onContinueBo
   const badge = rankForScore(score)
   const cats = Array.from(new Set(records.map(r => r.question.category))).map(cat => { const rs = records.filter(r => r.question.category === cat); return { cat, value: Math.round(rs.filter(r => r.correct).length / rs.length * 100) } })
   const wrong = records.filter(r => !r.correct)
+  const [certificateIssued, setCertificateIssued] = useState(false)
   useEffect(() => onFinish(challengeScore, correct, records.length), [])
-  return <section className="report-card"><div className="rank-badge"><span>{badge[0]}</span><div><small>冒險稱號</small><h2>{badge[1]}</h2></div></div><div className="report-score"><div className="score-ring" style={{ '--score': `${score * 3.6}deg` } as React.CSSProperties}><b>{score}%</b><span>總答對率</span></div><div><h3>挑戰完成！</h3><p>所有關卡第一次作答共答對 {overallCorrect} 題／{overallTotal} 題。</p><small>訂正能幫助學會觀念；稱號只讀取每題第一次作答。</small></div></div><h3>終極挑戰各類題型正確率</h3><div className="category-stats">{cats.map(c=><div key={c.cat}><span>{c.cat}</span><div><i style={{width:`${c.value}%`}}/></div><b>{c.value}%</b></div>)}</div>{wrong.length>0?<><div className="focus-note"><b>需要加強</b><span>{Array.from(new Set(wrong.map(w=>w.question.category))).join('、')}。先看懂錯題步驟，再重新挑戰。</span></div><div className="wrong-list">{wrong.map((r,i)=><details key={r.question.id}><summary>錯題 {i+1}：{r.question.prompt}</summary><SolutionSteps steps={r.question.steps}/></details>)}</div><button className="primary" onClick={()=>retryWrong(wrong.map(w=>w.question))}>重新挑戰錯題</button></>:<div className="feedback right"><b>全部答對！</b><span>你已經能靈活運用速率概念。</span></div>}<div className="bonus-invite"><span aria-hidden="true">🛫</span><div><b>證書後加碼挑戰</b><p>還有一題「提早或延後出發」任務，完成後讓專屬飛機起飛！</p></div><button className="primary" onClick={onContinueBonus}>繼續挑戰</button></div></section>
+  return <section className="report-card">
+    <div className="rank-badge"><span>{badge[0]}</span><div><small>冒險稱號</small><h2>{badge[1]}</h2></div></div>
+    <div className="report-score"><div className="score-ring" style={{ '--score': `${score * 3.6}deg` } as React.CSSProperties}><b>{score}%</b><span>總答對率</span></div><div><h3>挑戰完成！</h3><p>所有關卡第一次作答共答對 {overallCorrect} 題／{overallTotal} 題。</p><small>訂正能幫助學會觀念；稱號只讀取每題第一次作答。</small></div></div>
+    <h3>終極挑戰各類題型正確率</h3>
+    <div className="category-stats">{cats.map(c=><div key={c.cat}><span>{c.cat}</span><div><i style={{width:`${c.value}%`}}/></div><b>{c.value}%</b></div>)}</div>
+    {wrong.length>0?<><div className="focus-note"><b>需要加強</b><span>{Array.from(new Set(wrong.map(w=>w.question.category))).join('、')}。先看懂錯題步驟，再重新挑戰。</span></div><div className="wrong-list">{wrong.map((r,i)=><details key={r.question.id}><summary>錯題 {i+1}：{r.question.prompt}</summary><SolutionSteps steps={r.question.steps}/></details>)}</div><button className="primary" onClick={()=>retryWrong(wrong.map(w=>w.question))}>重新挑戰錯題</button></>:<div className="feedback right"><b>全部答對！</b><span>你已經能靈活運用速率概念。</span></div>}
+    {!certificateIssued ? <div className="certificate-invite"><span aria-hidden="true">🎓</span><div><b>終極挑戰完成</b><p>你的學習成果已經準備好，點一下領取專屬證書。</p></div><button className="primary" onClick={()=>setCertificateIssued(true)}>頒發證書</button></div> : <><Certificate badge={badge} score={score} />{score < 60 ? <div className="retry-invite"><span aria-hidden="true">🚌</span><div><b>公車準備再次出發</b><p>再練習一次，把觀念想得更清楚，就能向速率單車手前進。</p></div><button className="primary" onClick={onRestart}>再挑戰一次</button></div> : <div className="bonus-invite"><span aria-hidden="true">🛫</span><div><b>證書後加碼挑戰</b><p>還有一題「提早或延後出發」任務，完成後讓專屬飛機起飛！</p></div><button className="primary" onClick={onContinueBonus}>繼續挑戰</button></div>}</>}
+  </section>
 }
 
-function BonusChallenge() {
+function Certificate({ badge, score }: { badge: [string, string], score: number }) {
+  return <section className="certificate-card" aria-label="速率大冒險學習證書"><div className="certificate-corners"/><span className="certificate-label">CERTIFICATE</span><h3>速率大冒險學習證書</h3><p>頒發給完成六個關卡與終極挑戰的你</p><div className="certificate-rank"><span>{badge[0]}</span><b>{badge[1]}</b></div><div className="certificate-score">首次作答總答對率 <strong>{score}%</strong></div><div className="certificate-seal">速率<br/>達人</div></section>
+}
+
+function BonusChallenge({ onRestart }: { onRestart: () => void }) {
   const [question] = useState(() => makeApplication(4))
   const [input, setInput] = useState('')
   const [unit, setUnit] = useState(question.units?.[0] || question.unit)
@@ -368,17 +381,17 @@ function BonusChallenge() {
   const [firstResult, setFirstResult] = useState<boolean | null>(null)
   const [status, setStatus] = useState<'idle'|'right'|'wrong'|'solution'>('idle')
   const [finished, setFinished] = useState(false)
-  if (finished) return <AirplaneCelebration />
+  if (finished) return <AirplaneCelebration onRestart={onRestart} />
   const submit = () => {
     const okay = evaluateAnswer(input, unit, question)
     void playFeedbackSound(okay ? 'correct' : 'wrong')
     if (firstResult === null) setFirstResult(okay)
     if (okay) setStatus('right'); else { setAttempts(value => value + 1); setStatus('wrong') }
   }
-  return <section className="activity-card bonus-challenge"><div className="challenge-banner"><span>⏰</span><div><b>證書後加碼挑戰</b><p>仔細分清楚誰先出發、誰後出發。</p></div></div><span className="category-chip">{question.category}</span><h2>{question.prompt}</h2>{question.visual && <MotionDiagram data={question.visual}/>}<div className="answer-entry"><label>我的答案<input inputMode="decimal" value={input} onChange={e=>{setInput(e.target.value);if(status!=='solution')setStatus('idle')}} placeholder="輸入數值"/></label><label>單位<select value={unit} onChange={e=>setUnit(e.target.value)}>{question.units?.map(value=><option key={value}>{value}</option>)}</select></label></div><Feedback status={status} attempts={attempts} hint1={question.hint1} hint2={question.hint2}/>{status==='solution'&&<SolutionSteps steps={question.steps}/>}<div className="action-row">{status!=='right'&&status!=='solution'&&<button className="ghost" disabled={firstResult===null} onClick={()=>setStatus('solution')}>{firstResult===null?'先作答一次才能看解答':'看完整解答'}</button>}{status==='solution'?<button className="primary" onClick={()=>setStatus('idle')}>回到作答</button>:status==='right'?<button className="primary" onClick={()=>setFinished(true)}>完成加碼挑戰</button>:<button className="primary" disabled={!input} onClick={submit}>送出答案</button>}</div></section>
+  return <section className="activity-card bonus-challenge"><div className="challenge-banner"><span>⏰</span><div><b>證書後加碼挑戰</b><p>仔細分清楚誰先出發、誰後出發。</p></div></div><span className="category-chip">{question.category}</span><h2>{question.prompt}</h2>{question.visual && <MotionDiagram data={question.visual}/>}<div className="answer-entry"><label>我的答案<input inputMode="decimal" value={input} onChange={e=>{setInput(e.target.value);if(status!=='solution')setStatus('idle')}} placeholder="輸入數值"/></label><label>單位<select value={unit} onChange={e=>setUnit(e.target.value)}>{question.units?.map(value=><option key={value}>{value}</option>)}</select></label></div><Feedback status={status} attempts={attempts} hint1={question.hint1} hint2={question.hint2}/>{status==='solution'&&<SolutionSteps steps={question.steps}/>}<div className="action-row">{status!=='right'&&status!=='solution'&&<button className="solution-button" disabled={firstResult===null} onClick={()=>setStatus('solution')}>看完整解答</button>}{status==='solution'?<button className="primary" onClick={()=>setStatus('idle')}>回到作答</button>:status==='right'?<button className="primary" onClick={()=>setFinished(true)}>完成加碼挑戰</button>:<button className="primary" disabled={!input} onClick={submit}>送出答案</button>}</div></section>
 }
 
-function AirplaneCelebration() {
+function AirplaneCelebration({ onRestart }: { onRestart: () => void }) {
   return <section className="airplane-finish">
     <span className="eyebrow">加碼挑戰完成</span>
     <h2>飛向下一段數學旅程！</h2>
@@ -388,6 +401,7 @@ function AirplaneCelebration() {
       <img className="model-plane-photo" src={`${import.meta.env.BASE_URL}images/airplane-model.png`} alt="寫實金屬飛機模型"/>
     </div>
     <div className="airplane-message"><span>✦</span><b>成為最厲害的速率機師，飛機已起飛</b><span>✦</span></div>
+    <button className="primary restart-button" onClick={onRestart}>再來一次</button>
   </section>
 }
 

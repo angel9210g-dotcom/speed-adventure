@@ -60,7 +60,7 @@ describe('數學出題引擎', () => {
   })
 
   it('終極挑戰稱號門檻符合 60、70、90%', () => {
-    expect(rankForScore(59)[1]).toBe('速率探險家')
+    expect(rankForScore(59)[1]).toBe('速率11號公車')
     expect(rankForScore(60)[1]).toBe('速率單車手')
     expect(rankForScore(70)[1]).toBe('速率賽車手')
     expect(rankForScore(90)[1]).toBe('速率機師')

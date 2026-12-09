@@ -4,7 +4,7 @@ export const pick = <T,>(items: readonly T[]): T => items[Math.floor(Math.random
 export const rid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`
 export const nearlyEqual = (a: number, b: number, tolerance = 0.001) => Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(b))
 export const fmt = (n: number) => Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)))
-export const rankForScore = (score: number): [string, string] => score >= 90 ? ['✈️','速率機師'] : score >= 70 ? ['🏎️','速率賽車手'] : score >= 60 ? ['🚴','速率單車手'] : ['🥾','速率探險家']
+export const rankForScore = (score: number): [string, string] => score >= 90 ? ['✈️','速率機師'] : score >= 70 ? ['🏎️','速率賽車手'] : score >= 60 ? ['🚴','速率單車手'] : ['🚌','速率11號公車']
 
 export const formulaTargets = [
   { tokens: ['速率', '＝', '距離', '÷', '時間'], hint: '想一想：平均每單位時間走了多少距離？' },
