@@ -193,7 +193,7 @@ function FormulaPuzzle({ count, onFinish }: { count: number, onFinish: (score: n
     <Feedback status={status} attempts={attempts} hint1={target.hint} hint2={`看看三個量的關係：${target.tokens.join(' ')}`} />
     <div className="action-row">
       <button className="secondary" onClick={() => { setBank(shuffle([...target.tokens])); setAnswer([]); setStatus('idle') }}>重新排列</button>
-      {status !== 'right' && status !== 'solution' && <button className="ghost" onClick={() => { if (firstResult === null) setFirstResult(false); setAnswer([...target.tokens]); setBank([]); setStatus('solution') }}>看完整解答</button>}
+      {status !== 'right' && status !== 'solution' && <button className="ghost" disabled={firstResult === null} onClick={() => { setAnswer([...target.tokens]); setBank([]); setStatus('solution') }}>{firstResult === null ? '先作答一次才能看解答' : '看完整解答'}</button>}
       {status === 'right' || status === 'solution' ? <button className="primary" onClick={next}>下一題</button> : <button className="primary" disabled={answer.length < 5} onClick={check}>檢查答案</button>}
     </div>
   </section>
@@ -237,7 +237,7 @@ function QuestionPractice({ maker, count, onFinish }: { maker: () => Question, c
         <Feedback status={status} attempts={attempts} hint1={question.hint1} hint2={question.hint2} />
         {status === 'solution' && <SolutionSteps steps={question.steps} />}
         <div className="action-row">
-          {status !== 'right' && status !== 'solution' && <button className="ghost" onClick={() => { if (firstResult === null) setFirstResult(false); setStatus('solution') }}>看完整解答</button>}
+          {status !== 'right' && status !== 'solution' && <button className="ghost" disabled={firstResult === null} onClick={() => setStatus('solution')}>{firstResult === null ? '先作答一次才能看解答' : '看完整解答'}</button>}
           {status === 'right' || status === 'solution' ? <button className="primary" onClick={next}>下一題</button> : <button className="primary" onClick={check} disabled={!input}>檢查答案</button>}
         </div>
       </div>
@@ -340,7 +340,7 @@ function UltimateChallenge({ progress, onFinish }: { progress: ProgressMap, onFi
     setRecords(r => [...r, rec]); const nq = questions[index + 1]
     setIndex(i => i + 1); setInput(''); setUnit(nq?.units?.[0] || nq?.unit || ''); setAttempts(0); setFirstResult(null); setStatus('idle')
   }
-  return <section className="activity-card challenge-card"><ProgressDots current={index} total={questions.length}/><div className="challenge-banner"><span>🏁</span><div><b>不提示題型</b><p>先讀懂問題，再決定要用哪個公式。</p></div></div><h2>{q.prompt}</h2>{q.average && <AverageDiagram data={q.average}/>} {q.visual && <MotionDiagram data={q.visual}/>}<div className="answer-entry">{q.options ? <div className="option-grid">{q.options.map(o=><button key={o} className={input===o?'selected':''} onClick={()=>setInput(o)}>{o}</button>)}</div> : <><label>我的答案<input inputMode="decimal" value={input} onChange={e=>setInput(e.target.value)}/></label><label>單位<select value={unit} onChange={e=>setUnit(e.target.value)}>{q.units?.map(u=><option key={u}>{u}</option>)}</select></label></>}</div><Feedback status={status} attempts={attempts} hint1={q.hint1} hint2={q.hint2}/>{status==='solution'&&<SolutionSteps steps={q.steps}/>}<div className="action-row">{status!=='right'&&status!=='solution'&&<button className="ghost" onClick={()=>{if(firstResult===null)setFirstResult(false);setStatus('solution')}}>看完整解答</button>}{status==='right'?<button className="primary" onClick={()=>next()}>下一題</button>:status==='solution'?<button className="primary" onClick={()=>next(true)}>下一題</button>:<button className="primary" disabled={!input} onClick={submit}>送出答案</button>}</div></section>
+  return <section className="activity-card challenge-card"><ProgressDots current={index} total={questions.length}/><div className="challenge-banner"><span>🏁</span><div><b>不提示題型</b><p>先讀懂問題，再決定要用哪個公式。</p></div></div><h2>{q.prompt}</h2>{q.average && <AverageDiagram data={q.average}/>} {q.visual && <MotionDiagram data={q.visual}/>}<div className="answer-entry">{q.options ? <div className="option-grid">{q.options.map(o=><button key={o} className={input===o?'selected':''} onClick={()=>setInput(o)}>{o}</button>)}</div> : <><label>我的答案<input inputMode="decimal" value={input} onChange={e=>setInput(e.target.value)}/></label><label>單位<select value={unit} onChange={e=>setUnit(e.target.value)}>{q.units?.map(u=><option key={u}>{u}</option>)}</select></label></>}</div><Feedback status={status} attempts={attempts} hint1={q.hint1} hint2={q.hint2}/>{status==='solution'&&<SolutionSteps steps={q.steps}/>}<div className="action-row">{status!=='right'&&status!=='solution'&&<button className="ghost" disabled={firstResult===null} onClick={()=>setStatus('solution')}>{firstResult===null?'先作答一次才能看解答':'看完整解答'}</button>}{status==='right'?<button className="primary" onClick={()=>next()}>下一題</button>:status==='solution'?<button className="primary" onClick={()=>next(true)}>下一題</button>:<button className="primary" disabled={!input} onClick={submit}>送出答案</button>}</div></section>
 }
 
 function ChallengeReport({ records, progress, onFinish, retryWrong }: { records: ChallengeRecord[], progress: ProgressMap, onFinish: (score: number, correct: number, total: number) => void, retryWrong: (q: Question[]) => void }) {
