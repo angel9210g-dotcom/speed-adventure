@@ -3,7 +3,7 @@ import type { AverageData, Question, Segment, VisualData } from './types'
 export const pick = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)]
 export const rid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`
 export const nearlyEqual = (a: number, b: number, tolerance = 0.001) => Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(b))
-export const fmt = (n: number) => Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)))
+export const fmt = (n: number) => Number.isInteger(n) ? String(n) : String(Number(n.toFixed(1)))
 export const rankForScore = (score: number): [string, string] => score >= 90 ? ['✈️','速率機師'] : score >= 70 ? ['🏎️','速率賽車手'] : score >= 60 ? ['🚴','速率單車手'] : ['🚌','速率11號公車']
 
 export const formulaTargets = [
@@ -49,15 +49,38 @@ export function makeAverage(): Question {
   const type = Math.floor(Math.random() * 4)
   let average: AverageData
   if (type === 0) {
-    const a = pick([40, 50, 60, 70]), b = pick([30, 40, 50, 60]), t1 = pick([2, 3]), t2 = pick([1, 2, 3])
+    const { a, b, t1, t2 } = pick([
+      { a: 60, b: 50, t1: 3, t2: 2 },
+      { a: 40, b: 60, t1: 2, t2: 2 },
+      { a: 50, b: 75, t1: 3, t2: 2 },
+      { a: 40, b: 70, t1: 1, t2: 2 },
+      { a: 60, b: 45, t1: 2, t2: 2 },
+    ])
     average = averageFromSegments('兩段不同速率的旅程', [{ speed: a, time: t1, color: 'blue', label: '第一段' }, { speed: b, time: t2, color: 'orange', label: '第二段' }])
   } else if (type === 1) {
-    const d = pick([60, 80, 120]), a = pick([40, 60]), b = pick([30, 40])
+    const { d, a, b } = pick([
+      { d: 60, a: 60, b: 30 },
+      { d: 120, a: 60, b: 40 },
+      { d: 80, a: 40, b: 40 },
+      { d: 90, a: 45, b: 30 },
+    ])
     average = averageFromSegments('等距離往返', [{ speed: a, time: d / a, color: 'blue', label: '去程' }, { speed: b, time: d / b, color: 'orange', label: '回程' }])
   } else if (type === 2) {
-    average = averageFromSegments('包含中途休息的旅程', [{ speed: 60, time: 2, color: 'blue', label: '行駛' }, { speed: 0, time: 1, color: 'gray', label: '休息', rest: true }, { speed: 40, time: 2, color: 'orange', label: '行駛' }])
+    const { a, b, t1, rest, t2 } = pick([
+      { a: 60, b: 40, t1: 2, rest: 1, t2: 2 },
+      { a: 50, b: 50, t1: 2, rest: 1, t2: 2 },
+      { a: 60, b: 30, t1: 1, rest: 1, t2: 2 },
+      { a: 80, b: 40, t1: 1, rest: 1, t2: 2 },
+    ])
+    average = averageFromSegments('包含中途休息的旅程', [{ speed: a, time: t1, color: 'blue', label: '行駛' }, { speed: 0, time: rest, color: 'gray', label: '休息', rest: true }, { speed: b, time: t2, color: 'orange', label: '行駛' }])
   } else {
-    average = averageFromSegments('不同距離的兩段旅程', [{ speed: 50, time: 3, color: 'blue', label: '第一段' }, { speed: 75, time: 2, color: 'orange', label: '第二段' }])
+    const { a, b, t1, t2 } = pick([
+      { a: 50, b: 75, t1: 3, t2: 2 },
+      { a: 45, b: 60, t1: 2, t2: 3 },
+      { a: 30, b: 50, t1: 3, t2: 2 },
+      { a: 40, b: 60, t1: 2, t2: 3 },
+    ])
+    average = averageFromSegments('不同距離的兩段旅程', [{ speed: a, time: t1, color: 'blue', label: '第一段' }, { speed: b, time: t2, color: 'orange', label: '第二段' }])
   }
   const ans = average.distance / average.time
   const details = average.segments.map(s => s.rest ? `${s.label} ${fmt(s.time)} 小時` : `${s.label}時速 ${s.speed} 公里，行駛 ${fmt(s.time)} 小時`).join('；')
@@ -141,7 +164,7 @@ export function makeUltimateQuestion(index: number): Question {
       answer, unit: '公里／時', units: ['公里／時', '公里', '小時'],
       hint1: '上山和下山各走 6 公里，先合併總距離。',
       hint2: '平均速率＝總距離÷總時間，不是把上、下山速率相加除以 2。',
-      steps: ['總距離：6＋6＝12（公里）', '總時間：3.8＋2.2＝6（小時）', `12÷6＝${fmt(answer)}`, `答：平均時速 ${fmt(answer)} 公里`], average,
+      steps: ['總距離：6＋6＝12（公里）', '總時間：3.8＋2.2＝6（小時）', `12÷6＝${fmt(answer)}`, `答：平均時速 ${fmt(answer)} 公里`],
     }
   }
   return makeApplication(pick([0, 1, 2]))
@@ -156,6 +179,7 @@ export const evaluateAnswer = (input: string, unit: string, question: Question) 
 
 export function verifyQuestion(question: Question) {
   if (typeof question.answer === 'number' && (!Number.isFinite(question.answer) || question.answer < 0)) return false
+  if (typeof question.answer === 'number' && !nearlyEqual(question.answer * 10, Math.round(question.answer * 10))) return false
   if (question.average) {
     const d = question.average.segments.reduce((s, x) => s + (x.rest ? 0 : x.speed * x.time), 0)
     const t = question.average.segments.reduce((s, x) => s + x.time, 0)

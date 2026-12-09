@@ -158,27 +158,30 @@ function LevelRouter({ level, count, teacherSession, progress, onFinish, onResta
 
 function FormulaMini() { return <div className="formula-mini"><span>速率＝距離÷時間</span><span>距離＝速率×時間</span></div> }
 
+const FORMULA_CARDS = ['速率', '距離', '時間', '×', '÷']
+
 function FormulaPuzzle({ count, onFinish, onContinue }: { count: number, onFinish: (score: number, correct: number, total: number) => void, onContinue: () => void }) {
   const total = count
   const [index, setIndex] = useState(0)
   const [correct, setCorrect] = useState(0)
   const [target, setTarget] = useState<(typeof formulaTargets)[number]>(() => formulaTargets[0])
-  const [bank, setBank] = useState<string[]>(() => shuffle([...formulaTargets[0].tokens]))
+  const [bank, setBank] = useState<string[]>(() => shuffle([...FORMULA_CARDS]))
   const [answer, setAnswer] = useState<string[]>([])
   const [attempts, setAttempts] = useState(0)
   const [firstResult, setFirstResult] = useState<boolean | null>(null)
   const [status, setStatus] = useState<'idle'|'right'|'wrong'|'solution'>('idle')
+  const rhs: string[] = [...target.tokens.slice(2)]
 
   const next = () => {
     if (index + 1 >= total) { setIndex(total); onFinish(Math.round(correct / total * 100), correct, total); return }
     const t = formulaTargets[(index + 1) % formulaTargets.length]
-    setIndex(i => i + 1); setTarget(t); setBank(shuffle([...t.tokens])); setAnswer([]); setAttempts(0); setFirstResult(null); setStatus('idle')
+    setIndex(i => i + 1); setTarget(t); setBank(shuffle([...FORMULA_CARDS])); setAnswer([]); setAttempts(0); setFirstResult(null); setStatus('idle')
   }
   if (index >= total) return <Completion score={Math.round(correct / total * 100)} correct={correct} total={total} onContinue={onContinue} />
-  const choose = (token: string, i: number) => { if (status === 'right' || status === 'solution') return; setAnswer(a => [...a, token]); setBank(b => b.filter((_, n) => n !== i)); setStatus('idle') }
+  const choose = (token: string, i: number) => { if (status === 'right' || status === 'solution' || answer.length >= 3) return; setAnswer(a => [...a, token]); setBank(b => b.filter((_, n) => n !== i)); setStatus('idle') }
   const remove = (token: string, i: number) => { setBank(b => [...b, token]); setAnswer(a => a.filter((_, n) => n !== i)); setStatus('idle') }
   const check = () => {
-    const okay = answer.join('') === target.tokens.join('')
+    const okay = answer.join('') === rhs.join('')
     if (firstResult === null) { setFirstResult(okay); if (okay) setCorrect(c => c + 1) }
     if (okay) { void playFeedbackSound('correct'); setStatus('right') }
     else { void playFeedbackSound('wrong'); setAttempts(a => a + 1); setStatus('wrong') }
@@ -186,16 +189,19 @@ function FormulaPuzzle({ count, onFinish, onContinue }: { count: number, onFinis
   return <section className="activity-card formula-puzzle">
     <ProgressDots current={index} total={total} />
     <div className="task-intro"><span className="mascot">🧠</span><div><h2>把字卡排成正確公式</h2><p>點一下字卡放進答案區；也可以點答案區的字卡拿回來。</p></div></div>
-    <div className="formula-question"><span>任務</span><b>請拼出「{target.tokens[0]}」的公式</b></div>
-    <div className="answer-slots" aria-label="公式答案區">
-      {Array.from({ length: 5 }).map((_, i) => answer[i] ? <button key={`${answer[i]}-${i}`} onClick={() => remove(answer[i], i)}>{answer[i]}</button> : <span key={i}>?</span>)}
+    <div className="formula-question"><span>任務</span><b>完成「{target.tokens[0]}＝」後面的公式</b></div>
+    <div className="formula-build-row">
+      <b className="formula-prefix">{target.tokens[0]}＝</b>
+      <div className="answer-slots" aria-label={`${target.tokens[0]}等號後面的公式答案區`}>
+        {Array.from({ length: 3 }).map((_, i) => answer[i] ? <button key={`${answer[i]}-${i}`} onClick={() => remove(answer[i], i)}>{answer[i]}</button> : <span key={i}>?</span>)}
+      </div>
     </div>
     <div className="card-bank">{bank.map((t, i) => <button key={`${t}-${i}`} onClick={() => choose(t, i)}>{t}</button>)}</div>
-    <Feedback status={status} attempts={attempts} hint1={target.hint} hint2={`看看三個量的關係：${target.tokens.join(' ')}`} />
+    <Feedback status={status} attempts={attempts} hint1={target.hint} hint2={`看看等號後面的關係：${rhs.join(' ')}`} />
     <div className="action-row">
-      <button className="secondary" onClick={() => { setBank(shuffle([...target.tokens])); setAnswer([]); setStatus('idle') }}>重新排列</button>
-      {status !== 'right' && status !== 'solution' && <button className="solution-button" disabled={firstResult === null} onClick={() => { setAnswer([...target.tokens]); setBank([]); setStatus('solution') }}>看完整解答</button>}
-      {status === 'right' || status === 'solution' ? <button className="primary" onClick={next}>下一題</button> : <button className="primary" disabled={answer.length < 5} onClick={check}>檢查答案</button>}
+      <button className="secondary" onClick={() => { setBank(shuffle([...FORMULA_CARDS])); setAnswer([]); setStatus('idle') }}>重新排列</button>
+      {status !== 'right' && status !== 'solution' && <button className="solution-button" disabled={firstResult === null} onClick={() => { setAnswer([...rhs]); setBank(FORMULA_CARDS.filter(card => !rhs.includes(card))); setStatus('solution') }}>看完整解答</button>}
+      {status === 'right' || status === 'solution' ? <button className="primary" onClick={next}>下一題</button> : <button className="primary" disabled={answer.length !== 3} onClick={check}>檢查答案</button>}
     </div>
   </section>
 }
