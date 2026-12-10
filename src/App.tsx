@@ -410,20 +410,113 @@ function AirplaneCelebration({ onRestart }: { onRestart: () => void }) {
   </section>
 }
 
+type RateUnit = '公里／時' | '公尺／分' | '公尺／秒'
+
 function TeacherPanel({ clearProgress, count, setCount, openLevel }: { clearProgress: () => void, count: number, setCount: (count: number) => void, openLevel: (id: number) => void }) {
   const [type, setType] = useState<QuestionKind>('average')
+  const [conversionFrom, setConversionFrom] = useState<RateUnit>('公里／時')
+  const [conversionTo, setConversionTo] = useState<RateUnit>('公尺／分')
   const [speed1, setSpeed1] = useState(60), [speed2, setSpeed2] = useState(50)
   const [time1, setTime1] = useState(3), [time2, setTime2] = useState(2), [distance, setDistance] = useState(300)
   const [direction, setDirection] = useState<'same'|'opposite'>('same')
   const [show, setShow] = useState(false), [step, setStep] = useState(0), [confirmClear, setConfirmClear] = useState(false)
-  const question = useMemo(() => makeTeacherQuestion(type, speed1, speed2, time1, time2, distance, direction), [type,speed1,speed2,time1,time2,distance,direction])
+  const question = useMemo(() => makeTeacherQuestion(type, speed1, speed2, time1, time2, distance, direction, conversionFrom, conversionTo), [type,speed1,speed2,time1,time2,distance,direction,conversionFrom,conversionTo])
   const randomize = () => { setSpeed1(pick([40,50,60,70,80])); setSpeed2(pick([30,40,50,60])); setTime1(pick([1,2,3,4])); setTime2(pick([1,2,3])); setDistance(pick([120,180,240,300])); setShow(false); setStep(0) }
-  return <main className="teacher-page"><div className="teacher-title"><div><span className="eyebrow">教師操作模式</span><h1>速率教學控制台</h1><p>設定數值後，題目、圖像與算式會同步更新。</p></div><button className="secondary" onClick={()=>document.documentElement.requestFullscreen?.()}>全螢幕投影</button></div><section className="teacher-levels"><div><b>直接進入關卡</b><span>不受學生解鎖進度限制，並套用目前題數。</span></div>{LEVELS.map(l=><button key={l.id} onClick={()=>openLevel(l.id)}><span>{l.icon}</span>{l.name}</button>)}</section><div className="teacher-grid"><aside className="control-panel"><h2>題目設定</h2><label>題型<select value={type} onChange={e=>{setType(e.target.value as QuestionKind);setShow(false);setStep(0)}}><option value="formula">公式拼圖</option><option value="conversion">單位換算</option><option value="basic">基礎速率</option><option value="average">平均速率</option><option value="application">生活應用</option></select></label><div className="two-cols"><label>第一段速率<input type="number" min="1" value={speed1} onChange={e=>setSpeed1(Number(e.target.value))}/></label><label>第一段時間<input type="number" min="0.5" step="0.5" value={time1} onChange={e=>setTime1(Number(e.target.value))}/></label><label>第二段速率<input type="number" min="1" value={speed2} onChange={e=>setSpeed2(Number(e.target.value))}/></label><label>第二段時間<input type="number" min="0.5" step="0.5" value={time2} onChange={e=>setTime2(Number(e.target.value))}/></label></div><label>自訂距離<input type="number" min="1" value={distance} onChange={e=>setDistance(Number(e.target.value))}/></label><label>行進方向<select value={direction} onChange={e=>setDirection(e.target.value as 'same'|'opposite')}><option value="same">同方向（面向相同）</option><option value="opposite">反方向（背對背）</option></select></label><label>每關題數<input type="number" min="1" max="5" value={count} onChange={e=>setCount(Math.max(1,Math.min(5,Number(e.target.value))))}/><small>每關最多 5 題，目前設定：{count} 題</small></label><button className="primary full" onClick={randomize}>隨機生成新題目</button><div className="danger-zone"><b>學習進度</b>{confirmClear?<><span>確定清除這台裝置的學生進度？</span><button onClick={()=>{clearProgress();setConfirmClear(false)}}>確定清除</button><button className="ghost" onClick={()=>setConfirmClear(false)}>取消</button></>:<button className="ghost" onClick={()=>setConfirmClear(true)}>清除進度</button>}</div></aside><section className="projection-card"><div className="projection-toolbar"><span>投影預覽</span><div><button className="secondary" onClick={()=>setShow(s=>!s)}>{show?'隱藏答案':'顯示答案'}</button><button className="secondary" onClick={()=>setStep(s=>Math.min(question.steps.length,s+1))}>揭曉下一步</button><button className="ghost" onClick={()=>{setShow(false);setStep(0)}}>重置題目</button></div></div><span className="category-chip">{question.category}</span><h2>{question.prompt}</h2>{question.average&&<AverageDiagram data={question.average} reveal={step}/>} {question.visual&&<MotionDiagram data={question.visual}/>} {step>0&&<SolutionSteps steps={question.steps.slice(0,step)}/>} {show&&<div className="teacher-answer"><span>答案</span><b>{typeof question.answer==='number'?fmt(question.answer):question.answer} {question.unit==='公式'?'':question.unit}</b></div>}</section></div></main>
+  const resetReveal = () => { setShow(false); setStep(0) }
+  const setConversionValue = (value: number) => { setSpeed1(Math.max(.1, Math.round(value * 10) / 10)); resetReveal() }
+  const adjustConversionValue = (delta: number) => { setSpeed1(current => Math.max(.1, Math.round((current + delta) * 10) / 10)); resetReveal() }
+  const rateUnitOptions = <><option value="公里／時">公里／小時</option><option value="公尺／分">公尺／分鐘</option><option value="公尺／秒">公尺／秒</option></>
+
+  return <main className="teacher-page">
+    <div className="teacher-title"><div><span className="eyebrow">教師操作模式</span><h1>速率教學控制台</h1><p>設定數值後，題目、圖像與算式會同步更新。</p></div><button className="secondary" onClick={()=>document.documentElement.requestFullscreen?.()}>全螢幕投影</button></div>
+    <section className="teacher-levels"><div><b>直接進入關卡</b><span>不受學生解鎖進度限制，並套用目前題數。</span></div>{LEVELS.map(l=><button key={l.id} onClick={()=>openLevel(l.id)}><span>{l.icon}</span>{l.name}</button>)}</section>
+    <div className="teacher-grid">
+      <aside className="control-panel">
+        <h2>題目設定</h2>
+        <label>題型<select value={type} onChange={e=>{setType(e.target.value as QuestionKind);resetReveal()}}><option value="formula">公式拼圖</option><option value="conversion">單位換算</option><option value="basic">基礎速率</option><option value="average">平均速率</option><option value="application">生活應用</option></select></label>
+        {type==='conversion' ? <div className="conversion-unit-panel">
+          <div className="conversion-equation" role="group" aria-label="自訂速率換算等式">
+            <div className="equation-side">
+              <span className="equation-caption">左邊數值</span>
+              <div className="equation-number">
+                <span>（</span>
+                <input aria-label="左邊數值" type="number" min="0.1" step="0.1" value={speed1} onChange={e=>setConversionValue(Number(e.target.value))}/>
+                <span>）</span>
+                <span className="equation-arrows">
+                  <button type="button" aria-label="增加左邊數值" onClick={()=>adjustConversionValue(1)}>▲</button>
+                  <button type="button" aria-label="減少左邊數值" onClick={()=>adjustConversionValue(-1)}>▼</button>
+                </span>
+              </div>
+              <label>左邊單位<select aria-label="左邊單位" value={conversionFrom} onChange={e=>{setConversionFrom(e.target.value as RateUnit);resetReveal()}}>{rateUnitOptions}</select></label>
+            </div>
+            <span className="equation-equals" aria-hidden="true">＝</span>
+            <div className="equation-side">
+              <span className="equation-caption">換算結果</span>
+              <div className="equation-result" aria-label={`換算結果 ${fmt(convertRate(speed1,conversionFrom,conversionTo))}`}>（{fmt(convertRate(speed1,conversionFrom,conversionTo))}）</div>
+              <label>右邊單位<select aria-label="右邊單位" value={conversionTo} onChange={e=>{setConversionTo(e.target.value as RateUnit);resetReveal()}}>{rateUnitOptions}</select></label>
+            </div>
+          </div>
+          <button type="button" className="secondary full" onClick={()=>{setConversionFrom(conversionTo);setConversionTo(conversionFrom);resetReveal()}}>交換左右單位</button>
+        </div> : <>
+          <div className="two-cols">
+            <label>第一段速率<input type="number" min="1" value={speed1} onChange={e=>setSpeed1(Number(e.target.value))}/></label>
+            <label>第一段時間<input type="number" min="0.5" step="0.5" value={time1} onChange={e=>setTime1(Number(e.target.value))}/></label>
+            <label>第二段速率<input type="number" min="1" value={speed2} onChange={e=>setSpeed2(Number(e.target.value))}/></label>
+            <label>第二段時間<input type="number" min="0.5" step="0.5" value={time2} onChange={e=>setTime2(Number(e.target.value))}/></label>
+          </div>
+          <label>自訂距離<input type="number" min="1" value={distance} onChange={e=>setDistance(Number(e.target.value))}/></label>
+          <label>行進方向<select value={direction} onChange={e=>setDirection(e.target.value as 'same'|'opposite')}><option value="same">同方向（面向相同）</option><option value="opposite">反方向（背對背）</option></select></label>
+        </>}
+        <label>每關題數<input type="number" min="1" max="5" value={count} onChange={e=>setCount(Math.max(1,Math.min(5,Number(e.target.value))))}/><small>每關最多 5 題，目前設定：{count} 題</small></label>
+        <button className="primary full" onClick={randomize}>隨機生成新題目</button>
+        <div className="danger-zone"><b>學習進度</b>{confirmClear?<><span>確定清除這台裝置的學生進度？</span><button onClick={()=>{clearProgress();setConfirmClear(false)}}>確定清除</button><button className="ghost" onClick={()=>setConfirmClear(false)}>取消</button></>:<button className="ghost" onClick={()=>setConfirmClear(true)}>清除進度</button>}</div>
+      </aside>
+      <section className="projection-card">
+        <div className="projection-toolbar"><span>投影預覽</span><div><button className="secondary" onClick={()=>setShow(s=>!s)}>{show?'隱藏答案':'顯示答案'}</button><button className="secondary" onClick={()=>setStep(s=>Math.min(question.steps.length,s+1))}>揭曉下一步</button><button className="ghost" onClick={resetReveal}>重置題目</button></div></div>
+        <span className="category-chip">{question.category}</span><h2>{question.prompt}</h2>
+        {question.average&&<AverageDiagram data={question.average} reveal={step}/>} {question.visual&&<MotionDiagram data={question.visual}/>} {step>0&&<SolutionSteps steps={question.steps.slice(0,step)}/>} {show&&<div className="teacher-answer"><span>答案</span><b>{typeof question.answer==='number'?fmt(question.answer):question.answer} {question.unit==='公式'?'':question.unit}</b></div>}
+      </section>
+    </div>
+  </main>
 }
 
-function makeTeacherQuestion(type: QuestionKind, s1: number, s2: number, t1: number, t2: number, distance: number, direction: 'same'|'opposite'): Question {
+function ratePhrase(value: number, unit: RateUnit) {
+  if (unit === '公里／時') return `時速 ${value} 公里`
+  if (unit === '公尺／分') return `分速 ${value} 公尺`
+  return `秒速 ${value} 公尺`
+}
+
+function rateQuestionPhrase(unit: RateUnit) {
+  if (unit === '公里／時') return '時速幾公里'
+  if (unit === '公尺／分') return '分速幾公尺'
+  return '秒速幾公尺'
+}
+
+function rateUnitLongLabel(unit: RateUnit) {
+  if (unit === '公里／時') return '公里／小時'
+  if (unit === '公尺／分') return '公尺／分鐘'
+  return '公尺／秒'
+}
+
+function convertRate(value: number, from: RateUnit, to: RateUnit) {
+  const metersPerSecond = from === '公里／時' ? value * 1000 / 3600 : from === '公尺／分' ? value / 60 : value
+  const raw = to === '公里／時' ? metersPerSecond * 3600 / 1000 : to === '公尺／分' ? metersPerSecond * 60 : metersPerSecond
+  return Math.round(raw * 10) / 10
+}
+
+function conversionCalculation(value: number, from: RateUnit, to: RateUnit, answer: number) {
+  if (from === to) return `${value}＝${fmt(answer)}`
+  if (from === '公里／時' && to === '公尺／分') return `${value}×1000÷60＝${fmt(answer)}`
+  if (from === '公里／時' && to === '公尺／秒') return `${value}×1000÷3600＝${fmt(answer)}`
+  if (from === '公尺／分' && to === '公里／時') return `${value}×60÷1000＝${fmt(answer)}`
+  if (from === '公尺／分' && to === '公尺／秒') return `${value}÷60＝${fmt(answer)}`
+  if (from === '公尺／秒' && to === '公里／時') return `${value}×3600÷1000＝${fmt(answer)}`
+  return `${value}×60＝${fmt(answer)}`
+}
+
+function makeTeacherQuestion(type: QuestionKind, s1: number, s2: number, t1: number, t2: number, distance: number, direction: 'same'|'opposite', conversionFrom: RateUnit, conversionTo: RateUnit): Question {
   if (type === 'formula') return makeFormulaQuestion()
-  if (type === 'conversion') { const answer=s1*1000/60; return {id:'teacher',kind:type,category:'單位換算',prompt:`把時速 ${s1} 公里換成分速幾公尺？`,answer,unit:'公尺／分',units:['公尺／分'],hint1:'公里先換公尺。',hint2:'小時再換分鐘。',steps:[`${s1}×1000＝${s1*1000}（公尺）`,`${s1*1000}÷60＝${fmt(answer)}`,`答：分速 ${fmt(answer)} 公尺`]}}
+  if (type === 'conversion') { const answer=convertRate(s1,conversionFrom,conversionTo); return {id:'teacher',kind:type,category:'單位換算',prompt:`（${fmt(s1)}）${rateUnitLongLabel(conversionFrom)}＝（　）${rateUnitLongLabel(conversionTo)}`,answer,unit:conversionTo,units:[conversionTo],hint1:'距離單位和時間單位要一起換。',hint2:'先看原速率表示每多少時間走多少距離。',steps:[conversionCalculation(s1,conversionFrom,conversionTo,answer),`答：（${fmt(s1)}）${rateUnitLongLabel(conversionFrom)}＝（${fmt(answer)}）${rateUnitLongLabel(conversionTo)}`]}}
   if (type === 'basic') { const ans=distance/t1; return {id:'teacher',kind:type,category:'基礎速率',prompt:`一輛車 ${t1} 小時行駛 ${distance} 公里，平均速率是多少？`,answer:ans,unit:'公里／時',units:['公里／時'],hint1:'找每小時走多少。',hint2:'距離÷時間。',steps:[`${distance}÷${t1}＝${fmt(ans)}`,`答：時速 ${fmt(ans)} 公里`]}}
   if (type === 'average') { const segments:Segment[]=[{speed:s1,time:t1,color:'blue',label:'第一段'},{speed:s2,time:t2,color:'orange',label:'第二段'}]; const average=averageFromSegments('自訂兩段旅程',segments); const ans=average.distance/average.time; return {id:'teacher',kind:type,category:'平均速率',prompt:`第一段時速 ${s1} 公里，行駛 ${t1} 小時；第二段時速 ${s2} 公里，行駛 ${t2} 小時。平均速率是多少？`,answer:ans,unit:'公里／時',units:['公里／時'],hint1:'先算各段距離。',hint2:'總距離÷總時間。',steps:[`${s1}×${t1}＝${fmt(s1*t1)}（公里）`,`${s2}×${t2}＝${fmt(s2*t2)}（公里）`,`總距離：${fmt(average.distance)} 公里`,`總時間：${fmt(average.time)} 小時`,`${fmt(average.distance)}÷${fmt(average.time)}＝${fmt(ans)}`],average}}
   const diff=direction==='same'?Math.abs(s1-s2):s1+s2, ans=diff*t1
