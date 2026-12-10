@@ -505,39 +505,55 @@ function convertRate(value: number, from: RateUnit, to: RateUnit) {
 
 function formatRateValue(value: number) {
   if (Number.isInteger(value)) return String(value)
-  const digits = Math.abs(value) >= .1 ? 1 : 10
-  return String(Number(value.toFixed(digits)))
+  if (Math.abs(value) >= .1) return String(Number(value.toFixed(1)))
+  return value.toFixed(10).replace(/0+$/,'').replace(/\.$/,'')
 }
 
 function rateEqualitySymbol(value: number) {
   return Number(formatRateValue(value)) === value ? '＝' : '≈'
 }
 
-function greatestCommonDivisor(a: number, b: number) {
-  while (b) [a,b] = [b,a%b]
-  return a
+function timeUnitLabel(unit: string) {
+  return unit === '時' ? '小時' : unit === '分' ? '分鐘' : '秒'
 }
 
-function conversionCalculation(value: number, from: RateUnit, to: RateUnit, answer: number) {
-  if (from === to) return `${value}＝${formatRateValue(answer)}`
-  const source = RATE_UNIT_DATA[from], target = RATE_UNIT_DATA[to]
-  let numerator = source.distanceCm * target.timeSeconds
-  let denominator = source.timeSeconds * target.distanceCm
-  const divisor = greatestCommonDivisor(numerator,denominator)
-  numerator /= divisor; denominator /= divisor
-  const operation = denominator === 1 ? `×${numerator}` : numerator === 1 ? `÷${denominator}` : `×${numerator}÷${denominator}`
-  return `${value}${operation}${rateEqualitySymbol(answer)}${formatRateValue(answer)}`
+function teacherConversionSteps(value: number, from: RateUnit, to: RateUnit) {
+  const [fromDistance,fromTime] = from.split('／'), [toDistance,toTime] = to.split('／')
+  let currentValue=value, currentTime=fromTime
+  const steps:string[]=[]
+  if (fromDistance !== toDistance) {
+    const distanceFactor=RATE_UNIT_DATA[from].distanceCm/RATE_UNIT_DATA[to].distanceCm
+    const next=currentValue*distanceFactor
+    const operation=distanceFactor>1?`×${Math.round(distanceFactor)}`:`÷${Math.round(1/distanceFactor)}`
+    steps.push(`先換距離單位：${formatRateValue(currentValue)}${operation}${rateEqualitySymbol(next)}${formatRateValue(next)}（${toDistance}／${timeUnitLabel(currentTime)}）`)
+    currentValue=next
+  }
+  const timeOrder=['秒','分','時']
+  let currentIndex=timeOrder.indexOf(currentTime), targetIndex=timeOrder.indexOf(toTime)
+  while (currentIndex!==targetIndex) {
+    const towardSmaller=currentIndex>targetIndex
+    const next=towardSmaller?currentValue/60:currentValue*60
+    const nextIndex=currentIndex+(towardSmaller?-1:1)
+    const nextTime=timeOrder[nextIndex]
+    steps.push(`再換時間單位：${formatRateValue(currentValue)}${towardSmaller?'÷':'×'}60${rateEqualitySymbol(next)}${formatRateValue(next)}（${toDistance}／${timeUnitLabel(nextTime)}）`)
+    currentValue=next; currentIndex=nextIndex; currentTime=nextTime
+  }
+  if (steps.length===0) steps.push('左右兩邊的距離單位與時間單位相同，不需要換算')
+  steps.push(`答：（${fmt(value)}）${rateUnitLongLabel(from)}${rateEqualitySymbol(currentValue)}（${formatRateValue(currentValue)}）${rateUnitLongLabel(to)}`)
+  return steps
 }
 
 function makeTeacherQuestion(type: QuestionKind, s1: number, s2: number, t1: number, t2: number, distance: number, direction: 'same'|'opposite', conversionFrom: RateUnit, conversionTo: RateUnit): Question {
   if (type === 'formula') return makeFormulaQuestion()
-  if (type === 'conversion') { const answer=convertRate(s1,conversionFrom,conversionTo), shownAnswer=formatRateValue(answer), symbol=rateEqualitySymbol(answer); return {id:'teacher',kind:type,category:'單位換算',prompt:`（${fmt(s1)}）${rateUnitLongLabel(conversionFrom)}＝（　）${rateUnitLongLabel(conversionTo)}`,answer:shownAnswer,unit:conversionTo,units:[conversionTo],hint1:'距離單位和時間單位要一起換。',hint2:'先看原速率表示每多少時間走多少距離。',steps:[conversionCalculation(s1,conversionFrom,conversionTo,answer),`答：（${fmt(s1)}）${rateUnitLongLabel(conversionFrom)}${symbol}（${shownAnswer}）${rateUnitLongLabel(conversionTo)}`]}}
-  if (type === 'basic') { const ans=distance/t1; return {id:'teacher',kind:type,category:'基礎速率',prompt:`一輛車 ${t1} 小時行駛 ${distance} 公里，平均速率是多少？`,answer:ans,unit:'公里／時',units:['公里／時'],hint1:'找每小時走多少。',hint2:'距離÷時間。',steps:[`${distance}÷${t1}＝${fmt(ans)}`,`答：時速 ${fmt(ans)} 公里`]}}
-  if (type === 'average') { const segments:Segment[]=[{speed:s1,time:t1,color:'blue',label:'第一段'},{speed:s2,time:t2,color:'orange',label:'第二段'}]; const average=averageFromSegments('自訂兩段旅程',segments); const ans=average.distance/average.time; return {id:'teacher',kind:type,category:'平均速率',prompt:`第一段時速 ${s1} 公里，行駛 ${t1} 小時；第二段時速 ${s2} 公里，行駛 ${t2} 小時。平均速率是多少？`,answer:ans,unit:'公里／時',units:['公里／時'],hint1:'先算各段距離。',hint2:'總距離÷總時間。',steps:[`${s1}×${t1}＝${fmt(s1*t1)}（公里）`,`${s2}×${t2}＝${fmt(s2*t2)}（公里）`,`總距離：${fmt(average.distance)} 公里`,`總時間：${fmt(average.time)} 小時`,`${fmt(average.distance)}÷${fmt(average.time)}＝${fmt(ans)}`],average}}
+  if (type === 'conversion') { const answer=convertRate(s1,conversionFrom,conversionTo), shownAnswer=formatRateValue(answer); return {id:'teacher',kind:type,category:'單位換算',prompt:`（${fmt(s1)}）${rateUnitLongLabel(conversionFrom)}＝（　）${rateUnitLongLabel(conversionTo)}`,answer:shownAnswer,unit:conversionTo,units:[conversionTo],hint1:'先換距離單位，再依序換時間單位。',hint2:'公里、公尺、公分要一起換；小時、分鐘、秒也要一起換。',steps:teacherConversionSteps(s1,conversionFrom,conversionTo)}}
+  if (type === 'basic') { const ans=distance/t1; return {id:'teacher',kind:type,category:'基礎速率',prompt:`一輛車 ${t1} 小時行駛 ${distance} 公里，平均速率是多少？`,answer:ans,unit:'公里／時',units:['公里／時'],hint1:'找每小時走多少。',hint2:'速率＝距離÷時間。',steps:['速率＝距離÷時間',`${distance}÷${t1}＝${fmt(ans)}（公里／時）`,`答：時速 ${fmt(ans)} 公里`]}}
+  if (type === 'average') { const segments:Segment[]=[{speed:s1,time:t1,color:'blue',label:'第一段'},{speed:s2,time:t2,color:'orange',label:'第二段'}]; const average=averageFromSegments('自訂兩段旅程',segments); const d1=s1*t1,d2=s2*t2,ans=average.distance/average.time; return {id:'teacher',kind:type,category:'平均速率',prompt:`第一段時速 ${s1} 公里，行駛 ${t1} 小時；第二段時速 ${s2} 公里，行駛 ${t2} 小時。平均速率是多少？`,answer:ans,unit:'公里／時',units:['公里／時'],hint1:'先算各段距離。',hint2:'平均速率＝總距離÷總時間。',steps:[`第一段距離＝速率×時間：${s1}×${t1}＝${fmt(d1)}（公里）`,`第二段距離＝速率×時間：${s2}×${t2}＝${fmt(d2)}（公里）`,`總距離：${fmt(d1)}＋${fmt(d2)}＝${fmt(average.distance)}（公里）`,`總時間：${fmt(t1)}＋${fmt(t2)}＝${fmt(average.time)}（小時）`,'平均速率＝總距離÷總時間',`${fmt(average.distance)}÷${fmt(average.time)}＝${fmt(ans)}（公里／時）`,`答：平均時速 ${fmt(ans)} 公里`],average}}
   const diff=direction==='same'?Math.abs(s1-s2):s1+s2, ans=diff*t1
   const maxSpeed=Math.max(s1,s2)
   const visual:VisualData=direction==='same'?{type:'same',startLabel:'起點',endLabel:'前方',note:'同方向時，兩人的臉朝相同方向；位移長度依速率比例呈現。',agents:[{name:'甲',color:'#4a7bdc',start:0,end:.9*s1/maxSpeed,facing:'right',icon:'runner'},{name:'乙',color:'#ee8b4a',start:0,end:.9*s2/maxSpeed,facing:'right',icon:'runner'}]}:{type:'opposite',startLabel:'左側',endLabel:'右側',note:'反方向時，兩人背對背；位移長度依速率比例呈現。',agents:[{name:'甲',color:'#4a7bdc',start:.5,end:.5-.45*s1/maxSpeed,facing:'left',icon:'runner'},{name:'乙',color:'#ee8b4a',start:.5,end:.5+.45*s2/maxSpeed,facing:'right',icon:'runner'}]}
-  return {id:'teacher',kind:type,category:direction==='same'?'同方向行進':'反方向行進',prompt:`甲、乙同時從同一地點${direction==='same'?'朝相同':'朝相反'}方向出發，速率分別是 ${s1} 與 ${s2} 公里／時。${t1} 小時後相距多少公里？`,answer:ans,unit:'公里',units:['公里'],hint1:'先算兩人各走多遠。',hint2:'依方向決定距離合併方式。',steps:[`${s1}×${t1}＝${fmt(s1*t1)}`,`${s2}×${t1}＝${fmt(s2*t1)}`,`${fmt(s1*t1)}${direction==='same'?'－':'＋'}${fmt(s2*t1)}＝${fmt(ans)}`,`答：相距 ${fmt(ans)} 公里`],visual}
+  const hourly=direction==='same'?Math.abs(s1-s2):s1+s2
+  const relation=direction==='same'?`${Math.max(s1,s2)}－${Math.min(s1,s2)}`:`${s1}＋${s2}`
+  return {id:'teacher',kind:type,category:direction==='same'?'同方向行進':'反方向行進',prompt:`甲、乙同時從同一地點${direction==='same'?'朝相同':'朝相反'}方向出發，速率分別是 ${s1} 與 ${s2} 公里／時。${t1} 小時後相距多少公里？`,answer:ans,unit:'公里',units:['公里'],hint1:direction==='same'?'先想每小時相差多少公里。':'先想每小時合計拉開多少公里。',hint2:'再用每小時的相差或合計距離乘以時間。',steps:[`${direction==='same'?'每小時相差':'每小時合計拉開'}：${relation}＝${fmt(hourly)}（公里）`,direction==='same'?'相距距離＝每小時相差距離×時間':'相距距離＝每小時合計距離×時間',`${fmt(hourly)}×${fmt(t1)}＝${fmt(ans)}（公里）`,`答：相距 ${fmt(ans)} 公里`],visual}
 }
 
 function makeUniqueQuestions(maker: () => Question, count: number) {

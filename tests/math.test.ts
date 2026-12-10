@@ -82,4 +82,46 @@ describe('數學出題引擎', () => {
     expect(questions.filter(q => !q.options).length).toBe(2)
     expect(new Set(questions.map(q => q.prompt)).size).toBe(3)
   })
+
+  it('基礎題先列課本公式，再代入數值與單位', () => {
+    const formulas = new Set(['速率＝距離÷時間', '距離＝速率×時間', '時間＝距離÷速率'])
+    for (let i = 0; i < 200; i++) {
+      const q = makeBasic()
+      expect(formulas.has(q.steps[0])).toBe(true)
+      expect(q.steps[1]).toMatch(/（公里|（小時/)
+      expect(q.steps.at(-1)).toMatch(/^答：/)
+    }
+  })
+
+  it('換算題依序處理距離與時間單位，最後寫答案', () => {
+    for (let i = 0; i < 300; i++) {
+      const q = makeConversion()
+      expect(q.steps.some(step => step.includes('換算') || step.includes('換分鐘') || step.includes('換小時'))).toBe(true)
+      expect(q.steps.at(-1)).toMatch(/^答：/)
+      expect(q.steps.slice(0,-1).every(step => step.includes('＝'))).toBe(true)
+    }
+  })
+
+  it('平均速率逐步解題先總距離、總時間，再相除', () => {
+    for (let i = 0; i < 100; i++) {
+      const q = makeAverage()
+      const distanceIndex=q.steps.findIndex(step=>step.startsWith('總距離'))
+      const timeIndex=q.steps.findIndex(step=>step.startsWith('總時間'))
+      const formulaIndex=q.steps.indexOf('平均速率＝總距離÷總時間')
+      expect(distanceIndex).toBeGreaterThanOrEqual(0)
+      expect(timeIndex).toBeGreaterThan(distanceIndex)
+      expect(formulaIndex).toBeGreaterThan(timeIndex)
+      expect(q.steps.at(-1)).toMatch(/^答：/)
+    }
+  })
+
+  it('行進應用題使用課本的同向差、反向和與相遇除法順序', () => {
+    const same=makeApplication(0), opposite=makeApplication(1), meet=makeApplication(2)
+    expect(same.steps[1]).toContain('每秒相差')
+    expect(same.steps.some(step=>step.includes('×'))).toBe(true)
+    expect(opposite.steps[0]).toContain('合計拉開')
+    expect(opposite.steps.some(step=>step.includes('×'))).toBe(true)
+    expect(meet.steps[0]).toContain('合計行駛')
+    expect(meet.steps.some(step=>step.includes('÷'))).toBe(true)
+  })
 })
