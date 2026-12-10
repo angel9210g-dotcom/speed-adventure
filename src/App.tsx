@@ -410,7 +410,21 @@ function AirplaneCelebration({ onRestart }: { onRestart: () => void }) {
   </section>
 }
 
-type RateUnit = '公里／時' | '公尺／分' | '公尺／秒'
+type RateUnit = '公里／秒' | '公里／分' | '公里／時' | '公尺／秒' | '公尺／分' | '公尺／時' | '公分／秒' | '公分／分' | '公分／時'
+
+const RATE_UNIT_DATA: Record<RateUnit, { label: string, distanceCm: number, timeSeconds: number }> = {
+  '公里／秒': { label: '公里／秒', distanceCm: 100000, timeSeconds: 1 },
+  '公里／分': { label: '公里／分鐘', distanceCm: 100000, timeSeconds: 60 },
+  '公里／時': { label: '公里／小時', distanceCm: 100000, timeSeconds: 3600 },
+  '公尺／秒': { label: '公尺／秒', distanceCm: 100, timeSeconds: 1 },
+  '公尺／分': { label: '公尺／分鐘', distanceCm: 100, timeSeconds: 60 },
+  '公尺／時': { label: '公尺／小時', distanceCm: 100, timeSeconds: 3600 },
+  '公分／秒': { label: '公分／秒', distanceCm: 1, timeSeconds: 1 },
+  '公分／分': { label: '公分／分鐘', distanceCm: 1, timeSeconds: 60 },
+  '公分／時': { label: '公分／小時', distanceCm: 1, timeSeconds: 3600 },
+}
+
+const RATE_UNITS = Object.keys(RATE_UNIT_DATA) as RateUnit[]
 
 function TeacherPanel({ clearProgress, count, setCount, openLevel }: { clearProgress: () => void, count: number, setCount: (count: number) => void, openLevel: (id: number) => void }) {
   const [type, setType] = useState<QuestionKind>('average')
@@ -423,9 +437,9 @@ function TeacherPanel({ clearProgress, count, setCount, openLevel }: { clearProg
   const question = useMemo(() => makeTeacherQuestion(type, speed1, speed2, time1, time2, distance, direction, conversionFrom, conversionTo), [type,speed1,speed2,time1,time2,distance,direction,conversionFrom,conversionTo])
   const randomize = () => { setSpeed1(pick([40,50,60,70,80])); setSpeed2(pick([30,40,50,60])); setTime1(pick([1,2,3,4])); setTime2(pick([1,2,3])); setDistance(pick([120,180,240,300])); setShow(false); setStep(0) }
   const resetReveal = () => { setShow(false); setStep(0) }
-  const setConversionValue = (value: number) => { setSpeed1(Math.max(.1, Math.round(value * 10) / 10)); resetReveal() }
-  const adjustConversionValue = (delta: number) => { setSpeed1(current => Math.max(.1, Math.round((current + delta) * 10) / 10)); resetReveal() }
-  const rateUnitOptions = <><option value="公里／時">公里／小時</option><option value="公尺／分">公尺／分鐘</option><option value="公尺／秒">公尺／秒</option></>
+  const setConversionValue = (value: number) => { setSpeed1(Math.max(1, Math.round(value))); resetReveal() }
+  const adjustConversionValue = (delta: number) => { setSpeed1(current => Math.max(1, Math.round(current + delta))); resetReveal() }
+  const rateUnitOptions = RATE_UNITS.map(unit=><option key={unit} value={unit}>{RATE_UNIT_DATA[unit].label}</option>)
 
   return <main className="teacher-page">
     <div className="teacher-title"><div><span className="eyebrow">教師操作模式</span><h1>速率教學控制台</h1><p>設定數值後，題目、圖像與算式會同步更新。</p></div><button className="secondary" onClick={()=>document.documentElement.requestFullscreen?.()}>全螢幕投影</button></div>
@@ -440,7 +454,7 @@ function TeacherPanel({ clearProgress, count, setCount, openLevel }: { clearProg
               <span className="equation-caption">左邊數值</span>
               <div className="equation-number">
                 <span>（</span>
-                <input aria-label="左邊數值" type="number" min="0.1" step="0.1" value={speed1} onChange={e=>setConversionValue(Number(e.target.value))}/>
+                <input aria-label="左邊數值" type="number" min="1" step="1" inputMode="numeric" value={speed1} onChange={e=>setConversionValue(Number(e.target.value))}/>
                 <span>）</span>
                 <span className="equation-arrows">
                   <button type="button" aria-label="增加左邊數值" onClick={()=>adjustConversionValue(1)}>▲</button>
@@ -451,8 +465,8 @@ function TeacherPanel({ clearProgress, count, setCount, openLevel }: { clearProg
             </div>
             <span className="equation-equals" aria-hidden="true">＝</span>
             <div className="equation-side">
-              <span className="equation-caption">換算結果</span>
-              <div className="equation-result" aria-label={`換算結果 ${fmt(convertRate(speed1,conversionFrom,conversionTo))}`}>（{fmt(convertRate(speed1,conversionFrom,conversionTo))}）</div>
+              <span className="equation-caption">換算空格</span>
+              <div className="equation-result" aria-label="換算答案空格">（　）</div>
               <label>右邊單位<select aria-label="右邊單位" value={conversionTo} onChange={e=>{setConversionTo(e.target.value as RateUnit);resetReveal()}}>{rateUnitOptions}</select></label>
             </div>
           </div>
@@ -480,43 +494,44 @@ function TeacherPanel({ clearProgress, count, setCount, openLevel }: { clearProg
   </main>
 }
 
-function ratePhrase(value: number, unit: RateUnit) {
-  if (unit === '公里／時') return `時速 ${value} 公里`
-  if (unit === '公尺／分') return `分速 ${value} 公尺`
-  return `秒速 ${value} 公尺`
-}
-
-function rateQuestionPhrase(unit: RateUnit) {
-  if (unit === '公里／時') return '時速幾公里'
-  if (unit === '公尺／分') return '分速幾公尺'
-  return '秒速幾公尺'
-}
-
 function rateUnitLongLabel(unit: RateUnit) {
-  if (unit === '公里／時') return '公里／小時'
-  if (unit === '公尺／分') return '公尺／分鐘'
-  return '公尺／秒'
+  return RATE_UNIT_DATA[unit].label
 }
 
 function convertRate(value: number, from: RateUnit, to: RateUnit) {
-  const metersPerSecond = from === '公里／時' ? value * 1000 / 3600 : from === '公尺／分' ? value / 60 : value
-  const raw = to === '公里／時' ? metersPerSecond * 3600 / 1000 : to === '公尺／分' ? metersPerSecond * 60 : metersPerSecond
-  return Math.round(raw * 10) / 10
+  const source = RATE_UNIT_DATA[from], target = RATE_UNIT_DATA[to]
+  return value * source.distanceCm * target.timeSeconds / source.timeSeconds / target.distanceCm
+}
+
+function formatRateValue(value: number) {
+  if (Number.isInteger(value)) return String(value)
+  const digits = Math.abs(value) >= .1 ? 1 : 10
+  return String(Number(value.toFixed(digits)))
+}
+
+function rateEqualitySymbol(value: number) {
+  return Number(formatRateValue(value)) === value ? '＝' : '≈'
+}
+
+function greatestCommonDivisor(a: number, b: number) {
+  while (b) [a,b] = [b,a%b]
+  return a
 }
 
 function conversionCalculation(value: number, from: RateUnit, to: RateUnit, answer: number) {
-  if (from === to) return `${value}＝${fmt(answer)}`
-  if (from === '公里／時' && to === '公尺／分') return `${value}×1000÷60＝${fmt(answer)}`
-  if (from === '公里／時' && to === '公尺／秒') return `${value}×1000÷3600＝${fmt(answer)}`
-  if (from === '公尺／分' && to === '公里／時') return `${value}×60÷1000＝${fmt(answer)}`
-  if (from === '公尺／分' && to === '公尺／秒') return `${value}÷60＝${fmt(answer)}`
-  if (from === '公尺／秒' && to === '公里／時') return `${value}×3600÷1000＝${fmt(answer)}`
-  return `${value}×60＝${fmt(answer)}`
+  if (from === to) return `${value}＝${formatRateValue(answer)}`
+  const source = RATE_UNIT_DATA[from], target = RATE_UNIT_DATA[to]
+  let numerator = source.distanceCm * target.timeSeconds
+  let denominator = source.timeSeconds * target.distanceCm
+  const divisor = greatestCommonDivisor(numerator,denominator)
+  numerator /= divisor; denominator /= divisor
+  const operation = denominator === 1 ? `×${numerator}` : numerator === 1 ? `÷${denominator}` : `×${numerator}÷${denominator}`
+  return `${value}${operation}${rateEqualitySymbol(answer)}${formatRateValue(answer)}`
 }
 
 function makeTeacherQuestion(type: QuestionKind, s1: number, s2: number, t1: number, t2: number, distance: number, direction: 'same'|'opposite', conversionFrom: RateUnit, conversionTo: RateUnit): Question {
   if (type === 'formula') return makeFormulaQuestion()
-  if (type === 'conversion') { const answer=convertRate(s1,conversionFrom,conversionTo); return {id:'teacher',kind:type,category:'單位換算',prompt:`（${fmt(s1)}）${rateUnitLongLabel(conversionFrom)}＝（　）${rateUnitLongLabel(conversionTo)}`,answer,unit:conversionTo,units:[conversionTo],hint1:'距離單位和時間單位要一起換。',hint2:'先看原速率表示每多少時間走多少距離。',steps:[conversionCalculation(s1,conversionFrom,conversionTo,answer),`答：（${fmt(s1)}）${rateUnitLongLabel(conversionFrom)}＝（${fmt(answer)}）${rateUnitLongLabel(conversionTo)}`]}}
+  if (type === 'conversion') { const answer=convertRate(s1,conversionFrom,conversionTo), shownAnswer=formatRateValue(answer), symbol=rateEqualitySymbol(answer); return {id:'teacher',kind:type,category:'單位換算',prompt:`（${fmt(s1)}）${rateUnitLongLabel(conversionFrom)}＝（　）${rateUnitLongLabel(conversionTo)}`,answer:shownAnswer,unit:conversionTo,units:[conversionTo],hint1:'距離單位和時間單位要一起換。',hint2:'先看原速率表示每多少時間走多少距離。',steps:[conversionCalculation(s1,conversionFrom,conversionTo,answer),`答：（${fmt(s1)}）${rateUnitLongLabel(conversionFrom)}${symbol}（${shownAnswer}）${rateUnitLongLabel(conversionTo)}`]}}
   if (type === 'basic') { const ans=distance/t1; return {id:'teacher',kind:type,category:'基礎速率',prompt:`一輛車 ${t1} 小時行駛 ${distance} 公里，平均速率是多少？`,answer:ans,unit:'公里／時',units:['公里／時'],hint1:'找每小時走多少。',hint2:'距離÷時間。',steps:[`${distance}÷${t1}＝${fmt(ans)}`,`答：時速 ${fmt(ans)} 公里`]}}
   if (type === 'average') { const segments:Segment[]=[{speed:s1,time:t1,color:'blue',label:'第一段'},{speed:s2,time:t2,color:'orange',label:'第二段'}]; const average=averageFromSegments('自訂兩段旅程',segments); const ans=average.distance/average.time; return {id:'teacher',kind:type,category:'平均速率',prompt:`第一段時速 ${s1} 公里，行駛 ${t1} 小時；第二段時速 ${s2} 公里，行駛 ${t2} 小時。平均速率是多少？`,answer:ans,unit:'公里／時',units:['公里／時'],hint1:'先算各段距離。',hint2:'總距離÷總時間。',steps:[`${s1}×${t1}＝${fmt(s1*t1)}（公里）`,`${s2}×${t2}＝${fmt(s2*t2)}（公里）`,`總距離：${fmt(average.distance)} 公里`,`總時間：${fmt(average.time)} 小時`,`${fmt(average.distance)}÷${fmt(average.time)}＝${fmt(ans)}`],average}}
   const diff=direction==='same'?Math.abs(s1-s2):s1+s2, ans=diff*t1
